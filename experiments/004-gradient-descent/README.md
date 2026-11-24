@@ -44,7 +44,7 @@ baseline: a random empty cell is a best move 58.3% of the time
 
 1. **make data:** every position where someone has to move (4,520), each with `x` (27 switches) and `y` (9 targets).
 2. **split:** 80% to learn from, 20% held back.
-3. **repeat:** take 10 examples, and `net.backprop` gives a slope for every weight. Then `net.nudge` moves each weight with `w ← w − η · slope`.
+3. **repeat:** take 10 examples, and `network.backprop` gives a slope for every weight (averaged over the 10). Then `network.nudge` moves each weight with `w ← w − η · slope`.
 4. **test:** on the held-back positions, how often is its move a best move?
 
 ## Files

@@ -32,9 +32,9 @@ def to_move(board):
 
 
 def winner(board):
-    for a, b, c in LINES:
-        if board[a] != '.' and board[a] == board[b] == board[c]:
-            return board[a]
+    for first, second, third in LINES:
+        if board[first] != '.' and board[first] == board[second] == board[third]:
+            return board[first]
     return None
 
 
@@ -56,10 +56,10 @@ def switches_for(board):
 
     Switches 0..8 are "mine on cell 0..8", 9..17 "theirs", 18..26 "empty".
     """
-    mine = to_move(board)
+    my_mark = to_move(board)
     switches = [0] * SWITCH_COUNT
     for cell, mark in enumerate(board):
-        block = 2 if mark == '.' else 0 if mark == mine else 1
+        block = 2 if mark == '.' else 0 if mark == my_mark else 1
         switches[block * CELLS + cell] = 1
     return switches
 
@@ -79,8 +79,8 @@ def value(board):
 def best_moves(board):
     """Every move that keeps the best outcome. Often more than one counts as perfect."""
     outcomes = {cell: -value(play(board, cell)) for cell in empty_cells(board)}
-    best = max(outcomes.values())
-    return [cell for cell, outcome in outcomes.items() if outcome == best]
+    best_outcome = max(outcomes.values())
+    return [cell for cell, outcome in outcomes.items() if outcome == best_outcome]
 
 
 # ---- the data ----
@@ -96,21 +96,22 @@ def best_moves(board):
 class Example:
     def __init__(self, board):
         self.board = board
-        self.best = best_moves(board)
+        self.best_moves = best_moves(board)
         self.x = np.array(switches_for(board), dtype=float)
-        self.y = np.array([1 / len(self.best) if cell in self.best else 0 for cell in range(CELLS)])
+        share = 1 / len(self.best_moves)
+        self.y = np.array([share if cell in self.best_moves else 0 for cell in range(CELLS)])
 
 
 def make_examples():
     """Walk every game from the empty board; every position where someone moves is one example."""
-    found, todo = set(), ['.' * CELLS]
-    while todo:
-        board = todo.pop()
-        if board in found or is_over(board):
+    positions, to_visit = set(), ['.' * CELLS]
+    while to_visit:
+        board = to_visit.pop()
+        if board in positions or is_over(board):
             continue
-        found.add(board)
-        todo += [play(board, cell) for cell in empty_cells(board)]
-    return [Example(board) for board in sorted(found)]   # 4,520 of them
+        positions.add(board)
+        to_visit += [play(board, cell) for cell in empty_cells(board)]
+    return [Example(board) for board in sorted(positions)]   # 4,520 of them
 
 
 def split(examples, test_share, seed):
@@ -118,5 +119,5 @@ def split(examples, test_share, seed):
     checks that it found the game, not memorised the answers."""
     examples = examples[:]
     random.Random(seed).shuffle(examples)
-    cut = int(len(examples) * (1 - test_share))
-    return examples[:cut], examples[cut:]
+    train_size = int(len(examples) * (1 - test_share))
+    return examples[:train_size], examples[train_size:]

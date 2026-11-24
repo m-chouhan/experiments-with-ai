@@ -23,12 +23,16 @@ class Network:
     def __init__(self, sizes, seed):
         # Random, not 0: if every hidden neuron started the same, they'd get the same nudge
         # forever and stay copies of each other.
-        rng = np.random.default_rng(seed)
-        self.sizes = sizes
-        self.weights = [rng.standard_normal((n_out, n_in)) for n_in, n_out in zip(sizes, sizes[1:])]
-        self.biases = [rng.standard_normal(n_out) for n_out in sizes[1:]]
+        random_numbers = np.random.default_rng(seed)
+        self.weights = [random_numbers.standard_normal((neurons, inputs))
+                        for inputs, neurons in zip(sizes, sizes[1:])]
+        self.biases = [random_numbers.standard_normal(neurons) for neurons in sizes[1:]]
 
-    def feedforward(self, a):
+    def parameter_count(self):
+        return sum(W.size + b.size for W, b in zip(self.weights, self.biases))
+
+    def feedforward(self, x):
+        a = x
         for W, b in zip(self.weights, self.biases):
             a = sigmoid(W @ a + b)
         return a
@@ -36,22 +40,23 @@ class Network:
     def evaluate(self, examples):
         """Average loss ½ Σ (a2 - y)², and how often its move (the brightest empty cell)
         is one of the oracle's best moves."""
-        loss = right = 0
-        for e in examples:
-            a = self.feedforward(e.x)
-            loss += 0.5 * np.sum((a - e.y) ** 2)
-            right += max(empty_cells(e.board), key=lambda cell: a[cell]) in e.best
-        return loss / len(examples), right / len(examples)
+        total_loss = correct = 0
+        for example in examples:
+            a2 = self.feedforward(example.x)
+            total_loss += 0.5 * np.sum((a2 - example.y) ** 2)
+            move = max(empty_cells(example.board), key=lambda cell: a2[cell])
+            correct += move in example.best_moves
+        return total_loss / len(examples), correct / len(examples)
 
-    def nudge(self, nabla_w, nabla_b, step):
-        """w <- w - step · slope, for every weight and bias."""
-        self.weights = [W - step * dW for W, dW in zip(self.weights, nabla_w)]
-        self.biases = [b - step * db for b, db in zip(self.biases, nabla_b)]
+    def nudge(self, weight_slopes, bias_slopes, learning_rate):
+        """w <- w - η · slope, for every weight and bias."""
+        self.weights = [W - learning_rate * slope for W, slope in zip(self.weights, weight_slopes)]
+        self.biases = [b - learning_rate * slope for b, slope in zip(self.biases, bias_slopes)]
 
     # ---- BACKPROP: the black box. Safe to skip. ----
     #
     # For a batch: "if I nudged this weight up a little, would the loss go up or down, and
-    # by how much?" That's the slope, for every weight and bias, summed over the batch, in
+    # by how much?" That's the slope, for every weight and bias, averaged over the batch, in
     # the same shape as self.weights and self.biases.
     #
     # If you do open it: it's the even/odd nudge, run backwards, one layer at a time.
@@ -60,20 +65,22 @@ class Network:
     #   slope         = blame × the input that came in          (the old "miss × switch")
 
     def backprop(self, batch):
-        nabla_w = [np.zeros_like(W) for W in self.weights]
-        nabla_b = [np.zeros_like(b) for b in self.biases]
+        weight_slopes = [np.zeros_like(W) for W in self.weights]
+        bias_slopes = [np.zeros_like(b) for b in self.biases]
 
-        for e in batch:
-            activations = [e.x]                                  # forward, keeping every layer
+        for example in batch:
+            activations = [example.x]                            # forward, keeping every layer
             for W, b in zip(self.weights, self.biases):
                 activations.append(sigmoid(W @ activations[-1] + b))
 
-            a = activations[-1]
-            blame = (a - e.y) * a * (1 - a)
-            for l in reversed(range(len(self.weights))):         # backward, last layer first
-                a_in = activations[l]
-                nabla_b[l] += blame
-                nabla_w[l] += np.outer(blame, a_in)
-                blame = (self.weights[l].T @ blame) * a_in * (1 - a_in)
+            output = activations[-1]
+            blame = (output - example.y) * output * (1 - output)
+            for layer in reversed(range(len(self.weights))):     # backward, last layer first
+                layer_input = activations[layer]
+                bias_slopes[layer] += blame
+                weight_slopes[layer] += np.outer(blame, layer_input)
+                blame = (self.weights[layer].T @ blame) * layer_input * (1 - layer_input)
 
-        return nabla_w, nabla_b
+        weight_slopes = [slope / len(batch) for slope in weight_slopes]
+        bias_slopes = [slope / len(batch) for slope in bias_slopes]
+        return weight_slopes, bias_slopes
