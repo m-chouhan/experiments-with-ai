@@ -5,7 +5,7 @@
 #
 # Or in one line:  a2 = σ(W2 σ(W1 x + b1) + b2)
 #
-# sizes = [27, 18, 9] gives self.weights = [W1, W2] and self.biases = [b1, b2].
+# layer_sizes = [27, 18, 9] gives self.weights = [W1, W2] and self.biases = [b1, b2].
 # W1 is 18 × 27: row j is hidden neuron j's 27 weights. W2 is 9 × 18.
 # In numpy, W @ a is "W times a": every row's weighted sum, all at once.
 
@@ -20,13 +20,17 @@ def sigmoid(z):
 
 
 class Network:
-    def __init__(self, sizes, seed):
+    def __init__(self, layer_sizes, seed):
         # Random, not 0: if every hidden neuron started the same, they'd get the same nudge
         # forever and stay copies of each other.
         random_numbers = np.random.default_rng(seed)
-        self.weights = [random_numbers.standard_normal((neurons, inputs))
-                        for inputs, neurons in zip(sizes, sizes[1:])]
-        self.biases = [random_numbers.standard_normal(neurons) for neurons in sizes[1:]]
+        self.weights = []
+        self.biases = []
+        for layer in range(1, len(layer_sizes)):     # every layer except the input
+            inputs = layer_sizes[layer - 1]          # numbers coming in from the layer before
+            neurons = layer_sizes[layer]             # neurons in this layer
+            self.weights.append(random_numbers.standard_normal((neurons, inputs)))
+            self.biases.append(random_numbers.standard_normal(neurons))
 
     def parameter_count(self):
         return sum(W.size + b.size for W, b in zip(self.weights, self.biases))

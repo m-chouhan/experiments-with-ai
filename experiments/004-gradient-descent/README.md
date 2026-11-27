@@ -24,19 +24,20 @@ installs it the first time.
 uv run train.py
 ```
 
-It takes about 2 seconds. The result:
+It takes about 3 seconds. The result:
 
 ```
 3616 training positions, 904 test positions, 675 weights and biases
 baseline: a random empty cell is a best move 58.3% of the time
 
-   before   loss 1.1326   train  58.7%   test  58.0%
-  epoch 1   loss 0.2343   train  66.2%   test  67.4%
+   before   loss 1.2900   train  54.6%   test  56.0%
+  epoch 1   loss 0.2261   train  66.5%   test  67.9%
   ...
- epoch 30   loss 0.1037   train  93.4%   test  90.5%
+ epoch 50   loss 0.1028   train  92.9%   test  90.6%
 ```
 
 "Test" means positions it never learned from. "Right" means its move is one of minimax's best moves.
+The exact number depends on the random starting weights: expect about 89–91%.
 
 ## The loop
 

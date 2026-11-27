@@ -160,11 +160,44 @@ layer its place.**
 
 ## First result
 
-`python3 train.py`: 27 → 18 → 9, Nielsen's chapter 1 setup (sigmoid outputs, squared-error
-loss, η = 3.0, mini-batches of 10), 30 epochs, about 2 seconds with numpy.
+`uv run train.py`: 27 → 18 → 9, Nielsen's chapter 1 setup (sigmoid outputs, squared-error
+loss, η = 3.0, mini-batches of 10), 50 epochs, about 3 seconds with numpy.
 
 - a random empty cell is a best move **58.3%** of the time
-- after training, its move is a best move **90.5%** of the time, on 904 positions it never learned from
+- after training, its move is a best move **about 90%** of the time (90.6% on this run), on 904
+  positions it never learned from
+
+---
+
+## Pause 8. "I only renamed things. Why did the accuracy drop from 90.5% to 88.8%?"
+
+**Where:** a pure readability refactor. Building W1, b1, W2, b2 in one loop instead of all the
+W's first and then all the b's. Same maths, but the random numbers came out in a different order,
+so the network started from a different place.
+
+**What cleared it:** training the same network from 5 random starts (same data, same knobs):
+
+| start | epoch 30 | epoch 60 | epoch 100 |
+|---|---|---|---|
+| seed 0 | 88.9% | 90.3% | 88.8% |
+| seed 1 | 89.2% | 91.0% | 92.3% |
+| seed 2 | 91.8% | 92.4% | 92.6% |
+| seed 3 | 87.5% | 91.6% | 90.9% |
+| seed 4 | 88.8% | 89.7% | 88.8% |
+| **average** | **89.2%** | **91.0%** | **90.7%** |
+
+- **The start alone moves the score by ~4 points.** 90.5% and 88.8% were both normal draws. On
+  904 test positions, 1.7 points is just 15 positions.
+- **Why:** the loss is a landscape with many valleys, and gradient descent only walks downhill
+  from wherever it starts. Different starts grow different hidden detectors.
+- **More epochs helped, then stopped helping.** 30 → 60 lifted every start. 60 → 100 didn't, and
+  seed 0 went *down*, while train accuracy kept climbing to 95–96%. That's **overfitting**: it
+  starts memorising the training positions instead of learning the game. The held-back test set
+  is what catches it.
+- So: EPOCHS 30 → 50, and report "about 90%", not one run's decimal.
+
+**Read next, when ready:** [Nielsen ch. 3](http://neuralnetworksanddeeplearning.com/chap3.html):
+cross-entropy, better starting weights, and overfitting. The fixes for exactly this.
 
 Open questions to try next:
 - How few hidden neurons does it need?

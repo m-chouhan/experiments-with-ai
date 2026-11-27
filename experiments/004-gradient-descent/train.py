@@ -12,7 +12,7 @@ from network import Network
 HIDDEN = 18           # how many neurons in the hidden layer
 LEARNING_RATE = 3.0   # η, how big each nudge is (Nielsen's value for digits)
 BATCH_SIZE = 10       # how many examples per nudge
-EPOCHS = 30           # how many times to go through all the training examples
+EPOCHS = 50           # how many times to go through all the training examples
 TEST_SHARE = 0.2      # how much to hold back for the test
 SEED = 0
 
