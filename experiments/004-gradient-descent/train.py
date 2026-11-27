@@ -24,6 +24,13 @@ def report(label):
     return test_accuracy
 
 
+def random_player_accuracy(examples, randomness):
+    """How often a player picking a random empty cell lands on a best move."""
+    picks = [randomness.choice(empty_cells(example.board)) for example in examples]
+    hits = [pick in example.best_moves for pick, example in zip(picks, examples)]
+    return sum(hits) / len(examples)
+
+
 # 1. make data: every position -> (x: 27 switches, y: 9 targets)
 examples = make_examples()
 
@@ -32,9 +39,7 @@ train, test = split(examples, TEST_SHARE, SEED)
 
 network = Network([SWITCH_COUNT, HIDDEN, CELLS], SEED)
 randomness = random.Random(SEED)
-random_player_correct = sum(randomness.choice(empty_cells(example.board)) in example.best_moves
-                            for example in test)
-baseline = random_player_correct / len(test)
+baseline = random_player_accuracy(test, randomness)
 print(f'{len(train)} training positions, {len(test)} test positions, '
       f'{network.parameter_count()} weights and biases')
 print(f'baseline: a random empty cell is a best move {baseline:.1%} of the time\n')

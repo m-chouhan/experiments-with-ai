@@ -54,8 +54,9 @@ class Network:
 
     def nudge(self, weight_slopes, bias_slopes, learning_rate):
         """w <- w - η · slope, for every weight and bias."""
-        self.weights = [W - learning_rate * slope for W, slope in zip(self.weights, weight_slopes)]
-        self.biases = [b - learning_rate * slope for b, slope in zip(self.biases, bias_slopes)]
+        for layer in range(len(self.weights)):
+            self.weights[layer] -= learning_rate * weight_slopes[layer]    # W <- W - η · slope
+            self.biases[layer] -= learning_rate * bias_slopes[layer]       # b <- b - η · slope
 
     # ---- BACKPROP: the black box. Safe to skip. ----
     #
