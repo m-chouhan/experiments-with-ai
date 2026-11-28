@@ -36,6 +36,16 @@ baseline: a random empty cell is a best move 58.3% of the time
  epoch 50   loss 0.1028   train  92.9%   test  90.6%
 ```
 
+It ends by saving the trained weights to `weights.npz`. Then play against it:
+
+```bash
+uv run play.py
+```
+
+The weights are committed, so `play.py` works without training first. A `.npz` is numpy's
+standard zip of named arrays: `np.load("weights.npz")` gives you `W1` (18 × 27), `b1`, `W2` (9 × 18)
+and `b2`.
+
 "Test" means positions it never learned from. "Right" means its move is one of minimax's best moves.
 The exact number depends on the random starting weights: expect about 89–91%.
 
@@ -51,8 +61,10 @@ The exact number depends on the random starting weights: expect about 89–91%.
 ## Files
 
 ```
-train.py      the loop above, and the knobs: HIDDEN, LEARNING_RATE, BATCH_SIZE, EPOCHS
-network.py    Nielsen's network.py, with numpy: feedforward, evaluate, nudge, and backprop (the black box)
+train.py      the loop above, the knobs, and saving weights.npz: HIDDEN, LEARNING_RATE, BATCH_SIZE, EPOCHS
+play.py       you against the trained network, in the terminal
+weights.npz   the trained 675 weights and biases (seed 0, 90.6% on the test set)
+network.py    Nielsen's network.py, with numpy: feedforward, evaluate, nudge, backprop (the black box), save and load
 game.py       the rules, board -> 27 switches, the minimax oracle, and every position -> (inputs, target)
 LEARNINGS.md  where I got stuck on the way here, what cleared it, and the best links
 raw-notes/    screenshots kept for quick reference

@@ -5,6 +5,7 @@
 #   uv run train.py
 
 import random
+from pathlib import Path
 
 from game import CELLS, SWITCH_COUNT, empty_cells, make_examples, split
 from network import Network
@@ -15,6 +16,7 @@ BATCH_SIZE = 10       # how many examples per nudge
 EPOCHS = 50           # how many times to go through all the training examples
 TEST_SHARE = 0.2      # how much to hold back for the test
 SEED = 0
+WEIGHTS_FILE = Path(__file__).parent / 'weights.npz'
 
 
 def report(label):
@@ -56,3 +58,7 @@ for epoch in range(1, EPOCHS + 1):
 
 # 4. test: on positions it never learned from, is its move one of the best moves?
 print(f'\nfinal test accuracy: {test_accuracy:.1%}   (random: {baseline:.1%})')
+
+# 5. keep it: play.py loads these, and so can anyone with numpy: np.load('weights.npz')
+network.save(WEIGHTS_FILE)
+print(f'saved the {network.parameter_count()} weights and biases to {WEIGHTS_FILE.name}')

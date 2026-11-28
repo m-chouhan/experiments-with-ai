@@ -32,6 +32,25 @@ class Network:
             self.weights.append(random_numbers.standard_normal((neurons, inputs)))
             self.biases.append(random_numbers.standard_normal(neurons))
 
+    # ---- save / load: a .npz is a zip of plain numpy arrays, np.load("weights.npz") opens it ----
+
+    def save(self, path):
+        arrays = {}
+        for layer, (W, b) in enumerate(zip(self.weights, self.biases), start=1):
+            arrays[f'W{layer}'] = W
+            arrays[f'b{layer}'] = b
+        np.savez(path, **arrays)
+
+    @classmethod
+    def load(cls, path):
+        saved = np.load(path)
+        layers = len(saved.files) // 2
+        weights = [saved[f'W{layer}'] for layer in range(1, layers + 1)]
+        biases = [saved[f'b{layer}'] for layer in range(1, layers + 1)]
+        network = cls([weights[0].shape[1]] + [W.shape[0] for W in weights], seed=0)
+        network.weights, network.biases = weights, biases
+        return network
+
     def parameter_count(self):
         return sum(W.size + b.size for W, b in zip(self.weights, self.biases))
 
@@ -42,7 +61,7 @@ class Network:
         return activation
 
     def evaluate(self, examples):
-        """Average loss ½ Σ (output - target)², and how often its move (the brightest empty cell)
+        """Average loss ½ Σ (output - target)², and how often its move
         is one of the oracle's best moves."""
         total_loss = correct = 0
         for example in examples:
