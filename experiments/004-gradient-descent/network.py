@@ -3,7 +3,7 @@
 #   a1 = σ(W1 x  + b1)      the hidden layer: each neuron looks at all 27 switches
 #   a2 = σ(W2 a1 + b2)      the output layer: 9 cells, each looks at every hidden neuron
 #
-# Or in one line:  a2 = σ(W2 σ(W1 x + b1) + b2)
+# Or in one line:  a2 = σ(W2 σ(W1 x + b1) + b2)     (x = the inputs, a2 = the output)
 #
 # layer_sizes = [27, 18, 9] gives self.weights = [W1, W2] and self.biases = [b1, b2].
 # W1 is 18 × 27: row j is hidden neuron j's 27 weights. W2 is 9 × 18.
@@ -35,20 +35,20 @@ class Network:
     def parameter_count(self):
         return sum(W.size + b.size for W, b in zip(self.weights, self.biases))
 
-    def feedforward(self, x):
-        a = x
+    def feedforward(self, inputs):
+        activation = inputs
         for W, b in zip(self.weights, self.biases):
-            a = sigmoid(W @ a + b)
-        return a
+            activation = sigmoid(W @ activation + b)
+        return activation
 
     def evaluate(self, examples):
-        """Average loss ½ Σ (a2 - y)², and how often its move (the brightest empty cell)
+        """Average loss ½ Σ (output - target)², and how often its move (the brightest empty cell)
         is one of the oracle's best moves."""
         total_loss = correct = 0
         for example in examples:
-            a2 = self.feedforward(example.x)
-            total_loss += 0.5 * np.sum((a2 - example.y) ** 2)
-            move = max(empty_cells(example.board), key=lambda cell: a2[cell])
+            output = self.feedforward(example.inputs)
+            total_loss += 0.5 * np.sum((output - example.target) ** 2)
+            move = max(empty_cells(example.board), key=lambda cell: output[cell])
             correct += move in example.best_moves
         return total_loss / len(examples), correct / len(examples)
 
@@ -74,12 +74,12 @@ class Network:
         bias_slopes = [np.zeros_like(b) for b in self.biases]
 
         for example in batch:
-            activations = [example.x]                            # forward, keeping every layer
+            activations = [example.inputs]                  # forward, keeping every layer
             for W, b in zip(self.weights, self.biases):
                 activations.append(sigmoid(W @ activations[-1] + b))
 
             output = activations[-1]
-            blame = (output - example.y) * output * (1 - output)
+            blame = (output - example.target) * output * (1 - output)
             for layer in reversed(range(len(self.weights))):     # backward, last layer first
                 layer_input = activations[layer]
                 bias_slopes[layer] += blame

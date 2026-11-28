@@ -85,10 +85,10 @@ def best_moves(board):
 
 # ---- the data ----
 #
-# One example is a pair (x, y), exactly like Nielsen's handwritten digits:
+# One example is a pair (inputs, target), exactly like Nielsen's handwritten digits:
 #
 #   X X .
-#   . O .     O to move, must block:   x = 27 switches,  y = [0, 0, 1, 0, 0, 0, 0, 0, 0]
+#   . O .     O to move, must block:   inputs = 27 switches,  target = [0, 0, 1, 0, 0, 0, 0, 0, 0]
 #   . . .
 #
 # When several moves are equally good, the 1 is split between them (two best -> 0.5 each).
@@ -97,9 +97,9 @@ class Example:
     def __init__(self, board):
         self.board = board
         self.best_moves = best_moves(board)
-        self.x = np.array(switches_for(board), dtype=float)
+        self.inputs = np.array(switches_for(board), dtype=float)
         share = 1 / len(self.best_moves)
-        self.y = np.array([share if cell in self.best_moves else 0 for cell in range(CELLS)])
+        self.target = np.array([share if cell in self.best_moves else 0 for cell in range(CELLS)])
 
 
 def make_examples():

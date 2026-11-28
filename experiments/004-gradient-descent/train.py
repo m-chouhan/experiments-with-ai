@@ -31,7 +31,7 @@ def random_player_accuracy(examples, randomness):
     return sum(hits) / len(examples)
 
 
-# 1. make data: every position -> (x: 27 switches, y: 9 targets)
+# 1. make data: every position -> (inputs: 27 switches, target: 9 scores)
 examples = make_examples()
 
 # 2. split: most to learn from, some held back

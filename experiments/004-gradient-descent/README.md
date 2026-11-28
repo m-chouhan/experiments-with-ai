@@ -6,10 +6,10 @@
 ## The whole idea, in one line
 
 ```
-a2 = σ(W2 σ(W1 x + b1) + b2)
+a2 = σ(W2 σ(W1 x + b1) + b2)      x = inputs, a2 = output
 ```
 
-- `x`: the board, as 27 switches (9 cells × mine / theirs / empty), seen from the side of the player to move.
+- `x` (the inputs): the board, as 27 switches (9 cells × mine / theirs / empty), seen from the side of the player to move.
 - `σ(W1 x + b1)`: the hidden layer. 18 detectors, each looking at all 27 switches.
 - `σ(W2 · + b2)`: the output layer. 9 neurons, one per cell. The move is the brightest empty cell.
 
@@ -43,7 +43,7 @@ The exact number depends on the random starting weights: expect about 89–91%.
 
 `train.py` follows these steps:
 
-1. **make data:** every position where someone has to move (4,520), each with `x` (27 switches) and `y` (9 targets).
+1. **make data:** every position where someone has to move (4,520), each with its inputs (27 switches) and its target (9 scores).
 2. **split:** 80% to learn from, 20% held back.
 3. **repeat:** take 10 examples, and `network.backprop` gives a slope for every weight (averaged over the 10). Then `network.nudge` moves each weight with `w ← w − η · slope`.
 4. **test:** on the held-back positions, how often is its move a best move?
@@ -53,7 +53,7 @@ The exact number depends on the random starting weights: expect about 89–91%.
 ```
 train.py      the loop above, and the knobs: HIDDEN, LEARNING_RATE, BATCH_SIZE, EPOCHS
 network.py    Nielsen's network.py, with numpy: feedforward, evaluate, nudge, and backprop (the black box)
-game.py       the rules, board -> 27 switches, the minimax oracle, and every position -> (x, y)
+game.py       the rules, board -> 27 switches, the minimax oracle, and every position -> (inputs, target)
 LEARNINGS.md  where I got stuck on the way here, what cleared it, and the best links
 raw-notes/    screenshots kept for quick reference
 ```

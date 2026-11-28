@@ -80,13 +80,13 @@ mover's side, "block their row" is one lesson instead of two.
 
 ---
 
-## Pause 5. What exactly is the training data? Is y a number or a grid?
+## Pause 5. What exactly is the training data? Is the target a number or a grid?
 
-**y is 9 numbers**, like Nielsen's one-hot digit labels:
+**The target is 9 numbers**, like Nielsen's one-hot digit labels:
 
 ```
 X X .
-. O .     O to move, must block:   x = 27 switches,  y = [0, 0, 1, 0, 0, 0, 0, 0, 0]
+. O .     O to move, must block:   inputs = 27 switches,  target = [0, 0, 1, 0, 0, 0, 0, 0, 0]
 . . .
 ```
 
