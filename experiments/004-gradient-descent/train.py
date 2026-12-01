@@ -1,72 +1,64 @@
-# THE LOOP: data -> grade -> nudge on every example -> grade again -> repeat.
-#   python3 train.py
+# /// script
+# dependencies = ["numpy"]
+# ///
+# THE LOOP: make data -> split -> (backprop, nudge) x many -> test.
+#   uv run train.py
 
 import random
+from pathlib import Path
 
-from grade import accuracy, average_miss
-from neuron import Neuron, squash
-from nudge import nudge
-from oracle import oracle
-from switches import DIGIT_PLACES, DIGIT_VALUES, switch_for, switch_label, switches_for
+from game import CELLS, SWITCH_COUNT, empty_cells, make_examples, split
+from network import Network
 
-LEARNING_RATE = 0.1   # how big each nudge is
-ROUNDS = 5            # how many times to go through all the training examples
-
-# Data: 3000 different numbers. Each example is a pair: the switches for that number,
-# and the oracle's answer for it.
-rng = random.Random(0)
-numbers = rng.sample(range(10_000), 3000)
-examples = [(switches_for(number), oracle(number)) for number in numbers]
-
-train = examples[:2000]   # to learn from
-test = examples[2000:]    # never learned from; checks it found the rule, not the answers
-
-neuron = Neuron()
-
-print('a few examples from the data:')
-for number in numbers[:3]:
-    print(f'  {number:04d} -> {"odd" if oracle(number) else "even"}')
-print()
+HIDDEN = 18           # how many neurons in the hidden layer
+LEARNING_RATE = 3.0   # η, how big each nudge is (Nielsen's value for digits)
+BATCH_SIZE = 10       # how many examples per nudge
+EPOCHS = 50           # how many times to go through all the training examples
+TEST_SHARE = 0.2      # how much to hold back for the test
+SEED = 0
+WEIGHTS_FILE = Path(__file__).parent / 'weights.npz'
 
 
 def report(label):
-    print(f'{label:>8}   train {accuracy(neuron, train):6.1%}   test {accuracy(neuron, test):6.1%}'
-          f'   average miss {average_miss(neuron, test):.3f}')
+    loss, train_accuracy = network.evaluate(train)
+    _, test_accuracy = network.evaluate(test)
+    print(f'{label:>9}   loss {loss:.4f}   train {train_accuracy:6.1%}   test {test_accuracy:6.1%}')
+    return test_accuracy
 
 
-def explain(number):
-    """Show the sum for one number: the bias, plus the weights of its 4 on switches."""
-    switches = switches_for(number)
-    on = [switch_number for switch_number, switch in enumerate(switches) if switch == 1]
-    score = neuron.score(switches)
-
-    print(f'\n{number:04d}:')
-    print(f'    {"bias":<26}{neuron.bias:+7.2f}')
-    for switch_number in on:
-        weight = f'weight for "{switch_label(switch_number)}"'
-        print(f'  + {weight:<26}{neuron.weights[switch_number]:+7.2f}')
-    print(f'  = {"score":<26}{score:+7.2f}')
-    print(f'    {"confidence = squash(score)":<26}{squash(score):7.2f}'
-          f'   ->  guess: {"odd" if neuron.guess(switches) else "even"}')
+def random_player_accuracy(examples, randomness):
+    """How often a player picking a random empty cell lands on a best move."""
+    picks = [randomness.choice(empty_cells(example.board)) for example in examples]
+    hits = [pick in example.best_moves for pick, example in zip(picks, examples)]
+    return sum(hits) / len(examples)
 
 
-report('before')   # every weight is 0, so it says 0.5 for everything: no idea yet
-explain(4817)
+# 1. make data: every position -> (inputs: 27 switches, target: 9 scores)
+examples = make_examples()
 
-for round_number in range(1, ROUNDS + 1):
-    rng.shuffle(train)
-    for switches, answer in train:
-        # The three steps of learning, on one example: guess, see how wrong, move the weights.
-        confidence = neuron.confidence(switches)
-        miss = confidence - answer
-        nudge(neuron, switches, miss, LEARNING_RATE)
-    report(f'round {round_number}')
+# 2. split: most to learn from, some held back
+train, test = split(examples, TEST_SHARE, SEED)
 
-# What did it learn? Read the weights: one row per digit place, one column per digit value.
-print('\n' + 'weights'.ljust(9) + ''.join(f'{digit:>7}' for digit in range(DIGIT_VALUES)))
-for place in range(DIGIT_PLACES):
-    row = [neuron.weights[switch_for(place, digit)] for digit in range(DIGIT_VALUES)]
-    print(f'  digit {place + 1}' + ''.join(f'{weight:+7.1f}' for weight in row))
-print(f'  bias   {neuron.bias:+7.2f}')
+network = Network([SWITCH_COUNT, HIDDEN, CELLS], SEED)
+randomness = random.Random(SEED)
+baseline = random_player_accuracy(test, randomness)
+print(f'{len(train)} training positions, {len(test)} test positions, '
+      f'{network.parameter_count()} weights and biases')
+print(f'baseline: a random empty cell is a best move {baseline:.1%} of the time\n')
+report('before')
 
-explain(4817)
+# 3. repeat: backprop -> nudge
+for epoch in range(1, EPOCHS + 1):
+    randomness.shuffle(train)
+    for start in range(0, len(train), BATCH_SIZE):
+        batch = train[start:start + BATCH_SIZE]
+        weight_slopes, bias_slopes = network.backprop(batch)       # black box
+        network.nudge(weight_slopes, bias_slopes, LEARNING_RATE)
+    test_accuracy = report(f'epoch {epoch}')
+
+# 4. test: on positions it never learned from, is its move one of the best moves?
+print(f'\nfinal test accuracy: {test_accuracy:.1%}   (random: {baseline:.1%})')
+
+# 5. keep it: play.py loads these, and so can anyone with numpy: np.load('weights.npz')
+network.save(WEIGHTS_FILE)
+print(f'saved the {network.parameter_count()} weights and biases to {WEIGHTS_FILE.name}')

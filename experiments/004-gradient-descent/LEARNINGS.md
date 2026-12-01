@@ -1,262 +1,205 @@
-# 004 · Learnings and learner questions
+# 004 · Learnings: from one neuron to a hidden layer
 
-Questions I actually had while going through this, with the answers. These are the
-confusions a real learner hits, so the final blog should answer each one *at the moment the
-reader would ask it*.
+The places I paused while going from the even/odd neuron to a tic-tac-toe network, and what
+got me unstuck. A new learner will probably stop at the same places, so the blog should answer
+each one at the moment the reader would ask it.
+
+★ = best quality, keep for the final blog.
 
 ---
 
-## Q1. Is this really a *single* neuron? I thought it was 4 neurons, one per digit.
+## Pause 1. Karpathy's GPT video lost me at the bigram and (B, T, C)
 
-**Yes, it's one neuron.** All 40 switches feed into **one** sum, which goes through **one**
-squash and gives **one** answer:
+**Where:** *Let's build GPT*, the bigram section. I understood bigrams (Part 01 counted one), but
+not the shapes, or how he goes from 1 past character to k.
+
+**Why I got stuck:** the video assumes his *makemore* series, which I hadn't watched.
+
+**What cleared it:**
+- `nn.Embedding(65, 65)` **is** Part 01's 65×65 table. Looking up a row is the same as one-hot
+  switches × a weight matrix, which is what our neuron does.
+- **B** = how many chunks of text are processed at once. That's only for speed, and it's the same
+  thing as Nielsen's mini-batch.
+- **T** = chunk length. A chunk of T characters is T bigram examples. The bigram model *ignores*
+  T. It only matters later.
+- **C** = 65 scores per position, one per possible next character.
+- "1 past char → k past chars" isn't in the GPT video. It's makemore Part 2. The GPT video jumps
+  straight from 1 char to "all earlier chars in the chunk" (averaging, then attention).
+
+**Links:**
+- [Karpathy, makemore Part 1: bigrams](https://www.youtube.com/watch?v=PaCmpygFfXo). The second half
+  trains the table with one-hot × W instead of counting.
+- [Karpathy, makemore Part 2: MLP](https://www.youtube.com/watch?v=TCH_1BHY58I). The k-past-chars step.
+- [Bengio et al. 2003, *A Neural Probabilistic Language Model*](https://www.jmlr.org/papers/volume3/bengio03a/bengio03a.pdf). The paper behind Part 2. Figure 1 is enough.
+
+**Decision:** park the language model and build something smaller first.
+
+---
+
+## Pause 2. Nielsen chapter 1 went over my head after gradient descent
+
+**Where:** [Nielsen ch. 1](http://neuralnetworksanddeeplearning.com/chap1.html), from "Learning with gradient descent" onwards.
+
+**Why I got stuck:** I had already *written* gradient descent (the even/odd nudge), but the maths
+notation hid that. And the real jump, training a hidden layer, is postponed to chapter 2.
+
+**What cleared it:** mapping each idea to the code I already had.
+- cost C = "how wrong, over all examples", as one number
+- gradient ∇C = one slope per weight. Our `miss × switch` *is* that slope.
+- `w → w − η ∂C/∂w` = our nudge, with η = learning rate
+- mini-batch SGD = average the nudges of ~10 examples, then step
+- the Cauchy-Schwarz proof only shows that "against the slope" is the steepest way down. You can skim it.
+- `backprop()` in his `network.py` = treat it as a black box for now (chapter 2)
+
+---
+
+## Pause 3. What to build next: tic-tac-toe or a language model?
+
+**Tic-tac-toe.** It adds *one* new idea (the hidden layer) while a language model adds two (a
+hidden layer plus embeddings). It also has perfect labels from minimax (from 002), a tiny input,
+and a clear reason a hidden layer is *needed*.
+
+**Why one neuron can't do it:** "should I block at cell 2?" depends on two opponent pieces being
+*on the same line*. Boards A (cells 0+1) and B (5+8) need a yes, and C (0+5) and D (1+8) need a no.
+But A+B and C+D switch on the same four cells, so a weighted sum gives them the same total. No
+weights work. It's the same wall as divisible-by-3.
+
+---
+
+## Pause 4. "The output could be X or O. How does a neuron decide?"
+
+**It doesn't.** The network only answers "*where* should the player to move play?". The rules
+already know whose turn it is (X if the counts are equal).
+
+Same as Nielsen's digits: there's no neuron that outputs "7". There are 10 output neurons, and
+neuron 7 lights up brightest. Ours: 9 output neurons, one per cell, and the move is the brightest
+*empty* cell.
+
+This is also why the input is **mine / theirs / empty** rather than X / O / empty. Seen from the
+mover's side, "block their row" is one lesson instead of two.
+
+---
+
+## Pause 5. What exactly is the training data? Is the target a number or a grid?
+
+**The target is 9 numbers**, like Nielsen's one-hot digit labels:
 
 ```
-score = bias + (weight × switch) for all 40 switches      <- one sum
-confidence = squash(score)                               <- one output
+X X .
+. O .     O to move, must block:   inputs = 27 switches,  target = [0, 0, 1, 0, 0, 0, 0, 0, 0]
+. . .
 ```
 
-The 4 × 10 grid is only how we *lay out* the 40 weights so humans can read them (one row per
-digit place). The neuron doesn't know about rows.
+When several moves are equally good, split the 1 between them (two best moves → 0.5 each).
+2,114 of the 4,520 positions have more than one best move. On the empty board all nine are best,
+because perfect play always draws.
 
-**But the "4 neurons" idea is a real, good idea.** It describes a different shape:
+---
+
+## Pause 6. "We compare the 27 grid with what we expected?"
+
+**No. The loss compares 9 against 9.** The 27 switches are the *question* and are never graded.
+The loss compares the 9 outputs with the 9 targets:
 
 ```
-4 neurons, one per digit place  ->  each gives its own answer  ->  a 5th neuron combines them
+C = ½ Σ (a2_k − y_k)²      over the 9 cells, averaged over the examples
 ```
 
-That's a **hidden layer** (4 hidden neurons + 1 output neuron), and it's the right instinct
-for "divisible by 3", where one sum isn't enough. One catch: if each hidden neuron only sees
-*its own* digit, the output neuron is still just adding up one opinion per digit, which is what
-our single neuron already does. The hidden neurons have to see **all** the switches, so each
-one can learn a combination across digits.
-
-> **For the blog:** draw the wiring. 40 dots, all arrows into one circle. Then draw the
-> 4-neuron version next to it and say "hold that thought, it's chapter 8".
+Then backprop (still a black box) gives a slope for every weight, and we nudge.
 
 ---
 
-## Q2. Are the 40 switches a 4 × 10 probability matrix that, once trained, computes the answer?
+## Pause 7. The weights: "an array of 27?"
 
-**No. There are two different 4 × 10 grids, and it's easy to mix them up:**
-
-| | the switches | the weights |
-|---|---|---|
-| what | the **input**: which digits this number has | the **memory**: what the neuron learned |
-| changes | for every number | only during training; fixed after |
-| values | 0 or 1, exactly 4 ones | any number: −4.6, +0.1, +4.6 … |
-| example | 4817 lights up 4 cells | the 4th row ends up −4.6/+4.6 stripes |
-
-The **weights** are what "computes the answer once trained". And they aren't probabilities: they
-can be negative, they can be bigger than 1, and they don't add up to anything. A probability
-only appears at the very end, after the squash.
-
-### "Can we start with a 0 matrix? Is using the number to initialise it necessary?"
-
-**We already start at 0.** Every weight is 0.0 before training (`neuron.py`). The number
-never sets the weights. It only decides which 4 *switches* are on. Because the switches grid and
-the weights grid have the same shape, it can look like the number "filled in" the weights.
-
-Footnote for later: starting at 0 works for one neuron. With a hidden layer it doesn't, because
-all the hidden neurons would start identical and get identical nudges forever, so they'd
-never become different from each other. Hidden layers start with small *random* weights.
-
-> **For the blog:** draw the two grids in visibly different styles (yellow 0/1 for switches,
-> blue/red colour scale for weights) and say out loud "same shape, different thing".
-
----
-
-## Q3. Why not just hand the neuron the number 4817 directly?
-
-Step by step:
-
-1. With one input, the neuron has one weight `w` and the bias `b`:
-   `score = b + w × 4817`.
-2. As the number goes up by 1, the score goes up by `w`. It always moves the **same
-   direction**: steadily up, or steadily down.
-3. So the best it can say is "everything above some cut-off is odd, everything below is
-   even". It's a straight line.
-4. But odd/even **zig-zags**: 4816 even, 4817 odd, 4818 even, 4819 odd… A straight line can't
-   zig-zag. No setting of `w` and `b` fixes that.
-5. So it's stuck at about 50%, a coin flip.
-
-I ran it to check (single neuron, same training loop, different inputs):
-
-| what the neuron is given | test accuracy |
-|---|---|
-| the number itself, 4817 | 50.1% |
-| the number scaled to 0..1 | 52.8% |
-| the 4 digits as 4 numbers (4, 8, 1, 7) | 52.8% |
-| **our 40 switches** | **100%** |
-| the number in binary (14 bits) | **100%** |
-
-With switches, every digit value gets **its own weight**, so "last digit is 7" and "last digit
-is 8" can have completely different opinions. The digits-as-numbers version fails for the
-same reason as the raw number: 7 and 8 are next to each other on a line, but they're opposite
-answers.
-
-The binary row is the surprise: in binary, odd/even is just the last bit, so it's trivially
-easy. **How you show the data to the model decides how hard the problem is.**
-
-> **Link to GPT:** this is why GPT doesn't read words as numbers either. Each token is a
-> switch ("token 4817 is on"), and its weights are a row in the **embedding table**. Picking
-> the weights of the switch that's on *is* an embedding lookup.
-
----
-
-## Q4. What does `score = bias + w[1st=4] + w[2nd=8] + w[3rd=1] + w[4th=7]` mean? Is it 4 + bias?
-
-**No.** The confusion is the notation. `w[1st=4]` doesn't mean "4". It means "**the weight for
-the switch '1st digit is 4'**". The 4 says *which* weight; it's a label, not a value.
-
-That's why the code and the printout keep the two apart: the weights are a plain list of 41
-numbers, and `switch_label(37)` is what turns switch 37 back into the words "digit 4 is 7"
-when something gets printed.
-
-For 4817, the four switches that are on are "1st digit is 4", "2nd digit is 8", "3rd digit
-is 1" and "4th digit is 7". Their weights are added up (output from `python3 train.py`):
+**One array of 27 per hidden neuron.** Stack them as rows and you get a matrix:
 
 ```
-before training:  score = 0.00 + 0.00 + 0.00 + 0.00 + 0.00 = 0.00   -> confidence 0.50 (no idea)
-after training:   score = -0.01 - 0.18 + 0.11 + 0.06 + 4.55 = +4.54 -> confidence 0.99 (odd)
-                          bias  d1 is 4  d2 is 8  d3 is 1  d4 is 7
+W1  H × 27     row j = hidden neuron j's 27 weights
+W2  9 × H      row k = cell k's neuron, one weight per hidden neuron
 ```
 
-Almost the whole score comes from the weight for "digit 4 is 7". The other three are near 0
-because the first three digits don't matter.
-
-> **For the blog:** never use `w[0][4]`-style notation before showing real values. Show the
-> sum with actual numbers, before and after training.
+So one matrix multiply runs a whole layer. With H = 18 that's 27×18 + 18 + 18×9 + 9 = **675**
+numbers to learn (even/odd had 41).
 
 ---
 
-## Q5. Why is the sigmoid needed? Justify it before explaining it.
+## ★ The highlight: a hidden layer is σ wrapped in σ
 
-The problem, shown first:
+```
+even/odd:      a  = σ(w · x + b)
+tic-tac-toe:   a2 = σ(W2 σ(W1 x + b1) + b2)
+```
 
-1. The oracle's answer is 0 or 1. The score can be anything: −20, 3, 4000.
-2. We grade with `miss = confidence − answer`. Try using the raw score as the confidence.
-3. Take an odd number (answer 1) where the score is **+3**. That's a confident, *correct*
-   guess. But `miss = 3 − 1 = +2`, so the nudge pushes the score **down**. **The neuron gets
-   punished for being right.**
-4. With a big learning rate it gets worse: I ran the switches version without the squash at
-   learning rate 1, and the weights **blew up** to infinity. With the squash, learning rates of 1 and
-   even 100 both reach 100%.
+The same thing, with one σ(...) wrapped in another.
 
-The fix: squeeze the score into 0..1 *before* comparing it with the answer. A score of +3
-becomes 0.95, so the miss is −0.05, and the nudge is a small push in the *right* direction.
-Being very sure and right costs almost nothing. That squeeze is the **sigmoid**.
+**The trap I fell into:** I first wrote it as σ(W(W·x + b) + B), without the inner σ. Without it,
+W2(W1x + b1) + b2 multiplies out to *one* matrix times x plus a bias. The two layers collapse into
+one, and you hit the one-straight-cut wall again. **The σ in the middle is what earns the second
+layer its place.**
 
-Honest footnote: the very first neuron that learned, Rosenblatt's perceptron (1958), used a
-hard on/off step instead: fire if the score is above 0. I tried that too, and it also gets
-100% on even/odd. The smooth sigmoid matters for two reasons. It tells you *how* wrong you
-were ("almost" vs "way off"). And later, when neurons are stacked in layers, the nudge has to
-pass back through each neuron, which needs a smooth curve, not a cliff.
+**Where the visuals are great:**
+- ★ [3Blue1Brown, *But what is a neural network?* (Deep learning ch. 1), from 14:44](https://www.youtube.com/watch?v=aircAruvnKk&t=884s).
+  Watch the entire section from there. It first writes one neuron as
+  σ(w₀,₀a₀ + w₀,₁a₁ + … + w₀,ₙaₙ + b₀), then stacks every neuron's weights into the rows of
+  a matrix: σ(W a⁽⁰⁾ + b). Then it shows that this is the whole of `feedforward()` in code:
+  `a = sigmoid(np.dot(w, a) + b)` in a loop over layers. That's the clearest picture of
+  "each row of W is one neuron" anywhere.
 
----
+  ![One neuron's weighted sum, then every neuron's weights stacked into the rows of W](raw-notes/3b1b-ch1-one-neuron-to-matrix.png)
+  ![a⁽¹⁾ = σ(W a⁽⁰⁾ + b), and the same line as feedforward() in code](raw-notes/3b1b-ch1-matrix-to-feedforward-code.png)
 
-## Q6. The "what should the neuron see?" chart wasn't intuitive. What do odd and even mean on it?
-
-It plotted the neuron's *confidence* (an S-curve) with "odd" and "even" as the y-axis labels. That
-mixed two things: what the neuron says, and what the right answer is. A reader can't tell
-which is which.
-
-Better, and what part 1 now does: zoom in to 20 numbers (4810–4829) and draw `y = mx + b` as a
-real straight line. The right answers are dots: odd ones above a dashed middle line, even ones
-below, so the dots **zig-zag**. The rule is "score above the middle = says odd". Each number then
-gets a ✓ if its dot and the line are on the same side. Tilt and slide the line, and you can't get
-more than 11 of 20 (I checked every slider setting). Next to it, the same chart with one weight per
-last digit, as 10 sliders: the score becomes bars that *can* zig-zag, and 20 of 20 is easy.
-
-> **For the blog:** say what every mark on a chart means *before* the reader plays with it. And
-> put the right answer and the model's answer in different visual forms (dots vs line).
+  *Frames from 3Blue1Brown, kept here as personal notes for quick reference. Link to the
+  video in the blog rather than reusing the images.*
+- ★ [3Blue1Brown, *Neural networks* series](https://www.3blue1brown.com/topics/neural-networks). Chapters 1–2 (structure, then gradient descent).
+- ★ [Nielsen ch. 1, *The architecture of neural networks*](http://neuralnetworksanddeeplearning.com/chap1.html). Equation 22, a′ = σ(wa + b), and his `network.py`.
+- [Nielsen ch. 2, *A fast matrix-based approach*](http://neuralnetworksanddeeplearning.com/chap2.html). The first section only: the w_jk indexing made precise.
+- ★ [Nielsen ch. 4, *A visual proof that neural nets can compute any function*](http://neuralnetworksanddeeplearning.com/chap4.html). It's interactive, and explains *why* stacking σ(W… + b) is so powerful.
+- [Goodfellow, Bengio, Courville, *Deep Learning*, ch. 6](https://www.deeplearningbook.org/contents/mlp.html). A network as a chain of functions f(x) = f⁽²⁾(f⁽¹⁾(x)). Section 6.1 solves XOR by hand, the textbook twin of our "can't see a line" wall.
 
 ---
 
-## Q7. Start part 2 with "a neuron is an array of weights and a bias"?
+## First result
 
-Yes, once part 1 has built the intuition. Part 2 opens with: a neuron is a list of 40 weights and
-a bias. Expand 1010 into 40 switches, multiply and add, and one number comes out. Positive means
-odd, negative means even. That's the perceptron view (the sign of the score).
+`uv run train.py`: 27 → 18 → 9, Nielsen's chapter 1 setup (sigmoid outputs, squared-error
+loss, η = 3.0, mini-batches of 10), 50 epochs, about 3 seconds with numpy.
 
-One addition: part 2 then explains why we squash that score into a confidence. It isn't needed to
-*decide* (score > 0 and confidence > 0.5 are the same cut). It's needed to *learn* by how wrong
-the neuron was, without punishing it for being sure and right.
-
----
-
-## Q8. How can a machine learn patterns from data? (The software engineer's block)
-
-I'm used to telling machines exactly what to do. "It figures it out" felt like magic. The first
-principles that unlocked it (part 1, "So why does that work?"):
-
-1. **The weights are the program.** The neuron's code is identical for every task. Its
-   behaviour lives entirely in 41 numbers, so learning means searching for numbers.
-2. **A weight is a tally of evidence.** In the mistake rule, each weight is just
-   (mistakes on odd numbers it was on for) minus (mistakes on even numbers it was on for).
-3. **Signal adds up, noise cancels.** Switches unrelated to the answer get pushed both ways
-   and go nowhere. Switches consistently linked to the answer get pushed one way every time.
-   Whatever survives thousands of pushes *is* the pattern. Nobody points at the last digit.
-4. **It stops when it's right.** Updates come only from errors, so once the pattern is in, the
-   weights stop moving.
-5. **It's too small to memorise.** 10,000 numbers, 41 weights. It can only keep things that are
-   true of thousands of numbers at once, which is why it works on unseen ones. Learning is compression.
-
-The software engineer's version: **TDD where the computer edits the code.** The examples are the
-test suite, the weights are the code, each failing test causes a tiny automatic edit, and the
-test set is the hidden tests. You still give instructions, one level up: not "how to tell odd
-from even" but "how to get less wrong". It works when three things are true. The template can
-express the answer. You can tell right from wrong. And each mistake says which way to move.
-
-I checked the mistake rule (on all 40 switches, starting from 0): about 28 mistakes, and 100% on
-all 10,000 numbers by 1,000 examples. The last row ends up as ±3 votes, and the other rows sit
-around ±1.
+- a random empty cell is a best move **58.3%** of the time
+- after training, its move is a best move **about 90%** of the time (90.6% on this run), on 904
+  positions it never learned from
 
 ---
 
-## How to teach this (notes for the final blog)
+## Pause 8. "I only renamed things. Why did the accuracy drop from 90.5% to 88.8%?"
 
-- **Two documents, two jobs.** Part 1 builds the mental model with no code from the repo:
-  weighted vote → one straight cut (AND/OR yes, XOR no) → the raw number can't zig-zag → one-hot
-  switches can → a loop that fixes its mistakes → why that works. Part 2 goes fast on those, then
-  builds the real thing: the sigmoid, the nudge, train/test, reading the weights, div-by-3 as
-  "its XOR", and a code map.
+**Where:** a pure readability refactor. Building W1, b1, W2, b2 in one loop instead of all the
+W's first and then all the b's. Same maths, but the random numbers came out in a different order,
+so the network started from a different place.
 
-- **Problem first, then the name.** Every definition (switches, score, sigmoid, miss, learning
-  rate, hidden layer) is introduced only after the reader has hit the problem it solves.
-  Curiosity first, terminology second.
-- **Start from biology.** A brain cell adds up signals from its neighbours, some
-  strong and some weak, and fires if the total is big enough. That connection strength *is*
-  the weight. McCulloch and Pitts turned that into
-  maths in 1943. Rosenblatt made the strengths *learnable* in 1958. Then: "that's exactly our
-  40 switches and 41 weights".
-- **Let them play before telling.** Interactive scenes where the reader tries something and
-  forms a guess before the next idea: try to fit odd/even with raw numbers (and fail), drag the
-  score with and without the squash, step through nudges, watch training.
-- **Same shape ≠ same thing.** Switches and weights are both 4 × 10. Style them differently,
-  and say so.
-- **Readable isn't the same as named after the page.** I first made every switch and weight a
-  dict keyed by its English name (`weight["4th digit is 7"]`), on the theory that code matching
-  the page's words reads more easily. It doesn't: it buried the one line that matters
-  (`weights[i] -= rate * miss * switch`) under name plumbing, and it taught a data structure no
-  real model uses. The switches are now a list of 40 zeros and ones, which is what every
-  library and every textbook will hand the reader next. The names live in one printing
-  function, where they belong.
-- **Spell the pipeline out where it happens.** Guess, see how wrong, move the weights: those
-  three steps sit in the training loop in `train.py`, one line each, instead of being folded
-  into a helper. The loop is the thing being taught, so it shouldn't be the thing that's
-  abbreviated.
+**What cleared it:** training the same network from 5 random starts (same data, same knobs):
 
-## Chapter → code map
-
-| page chapter | idea | file | names in the code |
+| start | epoch 30 | epoch 60 | epoch 100 |
 |---|---|---|---|
-| 0. A brain cell | inputs × strengths, sum, fire | `neuron.py` | `Neuron` |
-| 1. The oracle | the answer key | `oracle.py` | `oracle(number)` |
-| 2. What the neuron sees | switches | `switches.py` | `switches_for(number)`, `switch_for()`, `switch_label()` |
-| 3. Weights and a score | the sum | `neuron.py` | `weights`, `bias`, `score()` |
-| 4. How wrong, and the squash | miss, sigmoid | `neuron.py`, `train.py` | `squash()`, `confidence()`, `miss` in the loop |
-| 5. The nudge | gradient descent | `nudge.py` | `nudge()` |
-| 6. Thousands of nudges | the loop, train/test | `train.py` | `train`, `test`, `ROUNDS`, `report()` |
-| 7. Reading its mind | the learned weights | `train.py` | weight table, `explain(4817)` |
-| 8. One neuron or four? | where one neuron breaks | change `oracle.py` | `number % 3 == 0` |
+| seed 0 | 88.9% | 90.3% | 88.8% |
+| seed 1 | 89.2% | 91.0% | 92.3% |
+| seed 2 | 91.8% | 92.4% | 92.6% |
+| seed 3 | 87.5% | 91.6% | 90.9% |
+| seed 4 | 88.8% | 89.7% | 88.8% |
+| **average** | **89.2%** | **91.0%** | **90.7%** |
+
+- **The start alone moves the score by ~4 points.** 90.5% and 88.8% were both normal draws. On
+  904 test positions, 1.7 points is just 15 positions.
+- **Why:** the loss is a landscape with many valleys, and gradient descent only walks downhill
+  from wherever it starts. Different starts grow different hidden detectors.
+- **More epochs helped, then stopped helping.** 30 → 60 lifted every start. 60 → 100 didn't, and
+  seed 0 went *down*, while train accuracy kept climbing to 95–96%. That's **overfitting**: it
+  starts memorising the training positions instead of learning the game. The held-back test set
+  is what catches it.
+- So: EPOCHS 30 → 50, and report "about 90%", not one run's decimal.
+
+**Read next, when ready:** [Nielsen ch. 3](http://neuralnetworksanddeeplearning.com/chap3.html):
+cross-entropy, better starting weights, and overfitting. The fixes for exactly this.
+
+Open questions to try next:
+- How few hidden neurons does it need?
+- What do the hidden neurons' weights look like on the board?
+- Can it play a full game without losing?
