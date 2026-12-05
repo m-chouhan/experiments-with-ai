@@ -5,6 +5,7 @@
   "scripts": {
     "play": "node play.ts",
     "eval": "node eval.ts",
+    "symmetry": "node symmetry.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

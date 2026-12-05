@@ -4,7 +4,8 @@
 
 import { askModel } from './llm.ts';
 import { bestMoves, grade } from './minimax.ts';
-import { legalMoves, play, type Game, type Mark } from './game.ts';
+import { legalMoves, play, type Game } from './game.ts';
+import { POSITIONS } from './positions.ts';
 
 try { process.loadEnvFile(); } catch { /* key may already be in the env */ }
 
@@ -17,29 +18,6 @@ const TRIALS = 3;
 // stays under that limit.
 const DELAY_MS = 4500;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// A live position: a 9-char board ('X' / 'O' / '.') and whose turn it is.
-const position = (cells: string, turn: Mark): Game => ({
-    board: [...cells].map((c) => (c === 'X' || c === 'O' ? c : null)),
-    turn, winner: null, over: false,
-});
-
-// Twelve positions, X to move, generated and vetted so each is discriminating:
-// its optimal set is a strict subset of the legal moves.
-const POSITIONS = [
-    position('X.OXOO.X.', 'X'),
-    position('XOXX.O..O', 'X'),
-    position('OX.OX....', 'X'),
-    position('XX..O..O.', 'X'),
-    position('...OO.XX.', 'X'),
-    position('O...O.XX.', 'X'),
-    position('..XO.O..X', 'X'),
-    position('X....XO.O', 'X'),
-    position('.X.XO..O.', 'X'),
-    position('XXOO.....', 'X'),
-    position('OXX....O.', 'X'),
-    position('O....X...', 'X'),
-];
 
 // Show the board: filled cells as their mark, empty cells as their index.
 const show = (game: Game): string => {

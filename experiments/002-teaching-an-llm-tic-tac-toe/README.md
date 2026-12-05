@@ -9,6 +9,8 @@ game.ts          the rules engine — board, legality, win/draw/forfeit. Pure, n
 llm.ts           the LLM boundary — prompt, zod schema, structured output, retries + fallback.
 play.ts          the console loop — print the board, read a move (human or model), repeat.
 eval.ts          the experiment — fixed positions × trials, each move graded by the oracle.
+positions.ts     the fixed position suite, shared by eval.ts and symmetry.ts.
+symmetry.ts      the grid test — every position in all 8 rotations/reflections, rates per orientation.
 minimax.ts       the oracle — value / bestMoves / grade (optimal · suboptimal · illegal).
 record-game.ts   plays one full game vs perfect play and records it for the blog replay.
 data/            recorded results the blog widgets read (eval numbers + a full game transcript).
@@ -44,6 +46,7 @@ npm install
 cp .env.example .env            # then add your GOOGLE_GENERATIVE_AI_API_KEY
 npm run play                    # play a game: you are X, the model is O
 npm run eval                    # run the position suite and print the graded rates
+npm run symmetry                # same suite in all 8 orientations (~288 calls, ~25 min)
 npm run typecheck               # tsc --noEmit
 node record-game.ts             # re-record data/game-transcript.json (the blog replay)
 ```
