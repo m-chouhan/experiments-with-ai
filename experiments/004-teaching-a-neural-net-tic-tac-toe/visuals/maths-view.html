@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maths view: nine neurons as σ(Wx + b)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>
+:root{
+  --bg:#0b0f15; --panel:#11161f; --ink:#e6eaf0; --muted:#8f9bab; --line:#232c39; --cell:#182030;
+  --plus:#5ee0b0; --minus:#ff7a59; --glow:#ffd36e; --sel:#ffd36e;
+  --hand:"Caveat","Comic Sans MS",cursive; --body:"Inter",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+  color-scheme:dark;
+}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);line-height:1.5}
+.wrap{max-width:1080px;margin:0 auto;padding:24px 16px 40px;display:grid;gap:16px}
+h1{font-family:var(--hand);font-size:2.5rem;line-height:1.05;margin:0}
+.lede{margin:0;color:var(--muted);max-width:76ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.tag{font:500 .72rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+/* top: board -> unrolled x ... scores back on the board */
+.top{display:flex;flex-wrap:wrap;gap:28px;align-items:center;justify-content:space-between}
+.boardbox{display:grid;gap:6px;justify-items:center}
+.board{display:grid;grid-template-columns:repeat(3,54px);gap:5px}
+.board button,.board div{width:54px;height:54px;border-radius:12px;border:1px solid var(--line);background:var(--cell);color:var(--ink);
+  font:600 22px var(--body);display:flex;align-items:center;justify-content:center;flex-direction:column;padding:0;transition:background .3s,box-shadow .3s}
+.board button{cursor:pointer} .board button:hover{border-color:var(--muted)}
+.board div{font:500 13px var(--mono);cursor:pointer}
+.board div small{font:500 10px var(--mono);color:var(--muted)}
+.board .taken{opacity:.35}
+.board .best{box-shadow:0 0 0 2px var(--glow),0 0 18px -2px var(--glow)}
+.board .on{outline:2px dashed var(--sel);outline-offset:2px}
+.arrow{font:600 1.6rem var(--hand);color:var(--muted);text-align:center;line-height:1.1}
+
+/* the equation row, laid out with real arrays */
+.eqrow{display:flex;align-items:center;gap:10px;overflow-x:auto;padding:8px 2px 4px}
+.sym{font:400 30px "KaTeX_Main",serif;color:var(--muted);flex:none}
+.sym.big{font-size:64px;font-weight:300;line-height:1}
+.arr{flex:none;display:grid;justify-items:center;gap:6px}
+.mat{display:grid;gap:3px;padding:6px 8px;position:relative}
+.mat::before,.mat::after{content:"";position:absolute;top:0;bottom:0;width:7px;border:2px solid var(--muted)}
+.mat::before{left:0;border-right:none;border-radius:6px 0 0 6px}
+.mat::after{right:0;border-left:none;border-radius:0 6px 6px 0}
+.mat span{width:44px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;
+  font:500 12px var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);transition:background .25s,outline-color .25s,opacity .25s;outline:2px solid transparent;outline-offset:-1px}
+.mat.w span{width:40px;cursor:pointer}
+#xTop span{width:34px}
+.top{flex-wrap:nowrap;overflow-x:auto}
+.mat span.zero{color:var(--muted)}
+.mat span.row{outline-color:color-mix(in srgb,var(--sel) 55%,transparent)}
+.mat span.now{outline-color:var(--sel);box-shadow:0 0 14px -2px var(--sel)}
+.mat span.dim{opacity:.3}
+.label{font:500 .78rem var(--mono);color:var(--muted)} .label b{color:var(--ink);font-weight:600}
+
+/* breakdown of one neuron */
+.focus{display:grid;gap:12px}
+.chips{display:grid;grid-template-columns:repeat(9,minmax(64px,1fr));gap:6px;overflow-x:auto}
+.chip{border:1px solid var(--line);border-radius:10px;padding:6px 4px;text-align:center;font:500 12px var(--mono);transition:all .25s}
+.chip .p{font-size:14px;color:var(--ink)}
+.chip .f{color:var(--muted);font-size:11px}
+.chip.zero{opacity:.35}
+.chip.now{border-color:var(--sel);box-shadow:0 0 14px -4px var(--sel)}
+.katexline{overflow-x:auto;min-height:2.2em} .katexline .katex{font-size:1.2em}
+.note{font-size:.85rem;color:var(--muted);margin:0}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button.b{font:500 .9rem var(--body);color:var(--ink);background:var(--cell);border:1px solid var(--line);border-radius:999px;padding:7px 15px;cursor:pointer}
+button.b:hover{border-color:var(--muted)} button.b.primary{background:var(--glow);color:#1a1405;border-color:var(--glow)}
+button:focus-visible,.mat span:focus-visible,.board div:focus-visible{outline:2px solid var(--glow);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Nine neurons, written as maths</h1>
+  <p class="lede">Each of the 9 neurons is one row of <b>W</b> plus one entry of <b>b</b>.
+  Unroll the board into a column <b>x</b> (X = +1, O = −1, empty = 0), and all nine neurons answer at once:
+  <b>p = σ(Wx + b)</b>. Click the board to change it. Click a row of W, or a score, to open up that neuron.</p>
+
+  <div class="card top">
+    <div class="boardbox"><span class="tag">board</span><div class="board" id="board"></div></div>
+    <div class="arrow">unroll<br>→</div>
+    <div class="arr"><div class="mat" id="xTop" style="grid-template-columns:repeat(9,auto)"></div><span class="label"><b>x</b>ᵀ  (the board as 9 numbers)</span></div>
+    <div class="arrow">σ(Wx + b)<br>→</div>
+    <div class="boardbox"><span class="tag">scores p, back on the board</span><div class="board" id="out"></div></div>
+  </div>
+
+  <div class="card">
+    <span class="tag">all nine neurons at once</span>
+    <div class="eqrow">
+      <div class="arr"><div class="mat" id="z" style="grid-template-columns:auto"></div><span class="label"><b>z</b> 9×1</span></div>
+      <span class="sym">=</span>
+      <div class="arr"><div class="mat w" id="W" style="grid-template-columns:repeat(9,auto)"></div><span class="label"><b>W</b> 9×9 · one row = one neuron</span></div>
+      <div class="arr"><div class="mat" id="x" style="grid-template-columns:auto"></div><span class="label"><b>x</b> 9×1</span></div>
+      <span class="sym">+</span>
+      <div class="arr"><div class="mat" id="b" style="grid-template-columns:auto"></div><span class="label"><b>b</b> 9×1</span></div>
+      <span class="sym">⟶&nbsp;σ&nbsp;⟶</span>
+      <div class="arr"><div class="mat" id="p" style="grid-template-columns:auto"></div><span class="label"><b>p</b> 9×1</span></div>
+    </div>
+  </div>
+
+  <div class="card focus" aria-live="polite">
+    <span class="tag" id="focusTag"></span>
+    <div class="chips" id="chips"></div>
+    <div class="katexline" id="eqZ"></div>
+    <div class="katexline" id="eqP"></div>
+    <div class="ctl">
+      <button class="b primary" id="step">▶ Step through this neuron</button>
+      <button class="b" id="all">Run all nine</button>
+      <button class="b" id="swap">Swap X ↔ O</button>
+      <button class="b" id="reset">Reset</button>
+    </div>
+    <p class="note">These are real weights: the same 9 neurons trained on all 4,520 minimax positions, using this X = +1 / O = −1 input. It picks a best move about 71% of the time on positions it never saw.</p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script>
+// trained: 9 inputs (X=+1, O=-1, empty=0) -> 9 sigmoid neurons, 50 epochs, same data and loop as train_single_layer.py
+const W = [[0.1,0.3,0.1,0.1,0.1,-0.0,-0.1,0.0,0.1],[3.6,1.3,3.6,-0.6,-1.0,-0.3,-0.8,-0.5,-1.0],[0.1,0.1,-1.3,-0.0,-3.4,0.2,-3.2,-0.0,0.4],
+  [-0.9,-0.6,-0.7,1.2,3.7,3.6,-0.9,-0.8,-0.9],[0.2,0.0,0.0,0.1,0.1,-0.4,-0.1,0.2,0.0],[-0.6,-0.5,-0.7,4.0,4.0,1.5,-0.8,-0.4,-0.8],
+  [0.3,-0.1,-3.7,0.2,-3.9,-0.1,-1.4,0.1,0.2],[-0.8,3.6,-0.8,-0.5,3.5,-0.6,-0.9,1.1,-0.9],[-3.3,-0.1,0.3,-0.2,-3.8,0.3,0.3,0.2,-1.5]];
+const B = [-2.1,-8.7,-6.8,-8.5,-1.4,-9.2,-7.3,-8.4,-7.1];
+const START = ['X','X','', '','O','', '','',''];
+const NAMES = ['top-left','top-middle','top-right','middle-left','centre','middle-right','bottom-left','bottom-middle','bottom-right'];
+
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const PLUS = css('--plus'), MINUS = css('--minus'), GLOW = css('--glow'), CELL = css('--cell');
+const value = c => c === 'X' ? 1 : c === 'O' ? -1 : 0;
+const sigma = v => 1 / (1 + Math.exp(-v));
+const f1 = n => (Math.abs(n) < 0.05 ? 0 : n).toFixed(1).replace('-', '−');
+const f2 = n => (Math.abs(n) < 0.005 ? 0 : n).toFixed(2).replace('-', '−');
+const tint = (v, max) => v ? d3.interpolateRgb(CELL, v > 0 ? PLUS : MINUS)(Math.min(1, Math.abs(v) / max) * 0.75) : 'transparent';
+
+let board, sel = 2, x, z, p, now = null, timer = null;
+
+// ---- build the arrays once with d3 joins ----
+const boardBtns = d3.select('#board').selectAll('button').data(d3.range(9)).join('button')
+  .on('click', (e, i) => { board[i] = {'': 'X', X: 'O', O: ''}[board[i]]; stop(); update(); });
+const outCells = d3.select('#out').selectAll('div').data(d3.range(9)).join('div').attr('tabindex', 0)
+  .on('click', (e, i) => select(i)).on('keydown', (e, i) => { if (e.key === 'Enter') select(i); });
+outCells.append('span'); outCells.append('small');
+const col = id => d3.select(id).selectAll('span').data(d3.range(9)).join('span');
+const xTop = col('#xTop'), xCol = col('#x'), bCol = col('#b'), zCol = col('#z'), pCol = col('#p');
+const wCells = d3.select('#W').selectAll('span').data(d3.range(81)).join('span').attr('tabindex', d => d % 9 === 0 ? 0 : -1)
+  .on('click', (e, k) => select(Math.floor(k / 9))).on('keydown', (e, k) => { if (e.key === 'Enter') select(Math.floor(k / 9)); });
+const chips = d3.select('#chips').selectAll('div').data(d3.range(9)).join('div').attr('class', 'chip');
+chips.append('div').attr('class', 'p'); chips.append('div').attr('class', 'f');
+
+function select(j) { stop(); sel = j; update(); }
+
+function update() {
+  x = board.map(value);
+  z = W.map((row, j) => row.reduce((s, wv, k) => s + wv * x[k], 0) + B[j]);
+  p = z.map(sigma);
+  const empty = d3.range(9).filter(i => !board[i]);
+  const best = empty.length ? empty.reduce((a, i) => p[i] > p[a] ? i : a) : null;
+  const stepping = now !== null;
+
+  boardBtns.text(i => board[i]).attr('aria-label', i => `${NAMES[i]}: ${board[i] || 'empty'}`)
+    .style('background', i => tint(x[i], 1.4));
+  outCells.classed('taken', i => !!board[i]).classed('best', i => i === best).classed('on', i => i === sel)
+    .style('background', i => d3.interpolateRgb(CELL, GLOW)(p[i] * 0.7))
+    .attr('aria-label', i => `${NAMES[i]} score ${f2(p[i])}${board[i] ? ', taken' : ''}${i === best ? ', the move it plays' : ''}`);
+  outCells.select('span').text(i => f2(p[i]));
+  outCells.select('small').text(i => board[i] ? 'taken' : i === best ? 'plays' : '');
+
+  for (const s of [xTop, xCol]) s.text(i => f1(x[i])).classed('zero', i => !x[i]).style('background', i => tint(x[i], 1.4))
+    .classed('now', i => stepping && i === now).classed('dim', i => stepping && i !== now && now < 9);
+  wCells.text(k => f1(W[Math.floor(k / 9)][k % 9])).style('background', k => tint(W[Math.floor(k / 9)][k % 9], 4))
+    .classed('zero', k => Math.abs(W[Math.floor(k / 9)][k % 9]) < 0.05)
+    .classed('row', k => Math.floor(k / 9) === sel)
+    .classed('now', k => stepping && Math.floor(k / 9) === sel && k % 9 === now)
+    .classed('dim', k => Math.floor(k / 9) !== sel);
+  bCol.text(i => f1(B[i])).style('background', i => tint(B[i], 9)).classed('row', i => i === sel).classed('now', i => stepping && i === sel && now === 9);
+  zCol.text(i => f2(z[i])).style('background', i => tint(z[i], 9)).classed('row', i => i === sel);
+  pCol.text(i => f2(p[i])).style('background', i => d3.interpolateRgb(CELL, GLOW)(p[i] * 0.7)).classed('row', i => i === sel).classed('now', i => stepping && i === sel && now === 10);
+
+  // one neuron, opened up: nine products, the sum, the bias, the squash
+  const prods = W[sel].map((wv, k) => wv * x[k]);
+  chips.classed('zero', k => !x[k]).classed('now', k => stepping && k === now)
+    .style('background', k => tint(prods[k], 4));
+  chips.select('.p').text(k => f2(prods[k]));
+  chips.select('.f').text(k => `${f1(W[sel][k])} × ${f1(x[k])}`);
+  document.getElementById('focusTag').textContent = `neuron ${sel + 1}: how good is ${NAMES[sel]}?  (row ${sel + 1} of W)`;
+
+  const upto = stepping ? Math.min(now, 8) : 8;                  // while stepping, the sum grows term by term
+  const shown = d3.range(upto + 1).filter(k => x[k]);
+  const colr = v => v > 0 ? PLUS : v < 0 ? MINUS : css('--muted');
+  const partial = d3.sum(shown, k => prods[k]);
+  const terms = shown.map(k => `\\color{${colr(prods[k])}}{(${f1(W[sel][k])})(${f1(x[k])})}`).join(' + ') || '0';
+  const withBias = !stepping || now >= 9;
+  const j = sel + 1;
+  katex.render(String.raw`z_{${j}} = \sum_{k=1}^{9} w_{${j},k}\,x_k + b_{${j}} = ${terms}` +
+    (withBias ? String.raw` + (${f1(B[sel])}) = \mathbf{${f2(z[sel])}}` : String.raw` + \cdots = ${f2(partial)} + \cdots`),
+    document.getElementById('eqZ'), {throwOnError: false});
+  katex.render((!stepping || now >= 10)
+    ? String.raw`p_{${j}} = \sigma(z_{${j}}) = \frac{1}{1 + e^{-(${f2(z[sel])})}} = \mathbf{${f2(p[sel])}}`
+    : String.raw`p_{${j}} = \sigma(z_{${j}}) = \;?`, document.getElementById('eqP'), {throwOnError: false});
+}
+
+// ---- animation: walk the row, k = 1..9, then + b, then σ ----
+function stop() { if (timer) timer.stop(); timer = null; now = null; }
+function stepThrough(j, done, ms = 520) {
+  stop(); sel = j; now = 0; update();
+  timer = d3.interval(() => {
+    now += 1;
+    if (now > 10) { stop(); update(); if (done) done(); return; }
+    update();
+  }, ms);
+}
+document.getElementById('step').onclick = () => stepThrough(sel);
+document.getElementById('all').onclick = () => {
+  let j = 0;
+  const next = () => { if (j < 9) { const k = j++; stepThrough(k, next, 140); } };
+  next();
+};
+document.getElementById('swap').onclick = () => { stop(); board = board.map(c => ({X: 'O', O: 'X', '': ''})[c]); update(); };
+document.getElementById('reset').onclick = () => { stop(); board = [...START]; sel = 2; update(); };
+board = [...START];
+update();
+</script>
+</body>
+</html>

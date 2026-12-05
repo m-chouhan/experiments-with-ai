@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brain view: one neuron looks at the board</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#0b0f15; --panel:#11161f; --ink:#e6eaf0; --muted:#8f9bab; --line:#232c39;
+  --cell:#1a2230; --wire:#344052; --plus:#5ee0b0; --minus:#ff7a59; --glow:#ffd36e; --ambient:#6f8cc4;
+  --hand:"Caveat","Comic Sans MS",cursive; --body:"Inter",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+  color-scheme:dark;
+}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);line-height:1.5}
+.wrap{max-width:1040px;margin:0 auto;padding:24px 16px 40px;display:grid;gap:14px}
+h1{font-family:var(--hand);font-size:2.5rem;line-height:1.05;margin:0}
+.lede{margin:0;color:var(--muted);max-width:72ch}
+.stage{background:radial-gradient(ellipse at 60% 45%,#16202e 0%,var(--panel) 70%);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+svg{display:block;width:100%;height:auto;user-select:none}
+.input{cursor:pointer} .input:focus-visible .ring{stroke:var(--glow);stroke-width:3}
+.syn{cursor:ns-resize} .syn:focus-visible circle{stroke:var(--glow);stroke-width:3}
+.mark{font:600 24px var(--body);text-anchor:middle;dominant-baseline:central;fill:var(--ink);pointer-events:none}
+.hand{font-family:var(--hand);fill:var(--ink)}
+.tip{font:500 12px var(--mono);fill:var(--ink);pointer-events:none}
+.small{font:12px var(--mono);fill:var(--muted)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:500 .9rem var(--body);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 13px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+ol{margin:0;padding-left:1.2em;color:var(--muted)} ol b{color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font:.8rem var(--mono);color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>One neuron looks at the board</h1>
+  <p class="lede">Nine input cells, laid out like the board, all wired into one neuron that asks:
+  <em>should I play top-right?</em> Click an input to place X or O. Drag a synapse (the bulb on a wire)
+  up to strengthen it or down to make it push the other way.</p>
+
+  <div class="stage"><svg id="viz" viewBox="0 0 1000 580" role="img" aria-label="Nine input cells wired to one neuron, which fires when it likes the board"></svg></div>
+
+  <div class="legend">
+    <span><i style="background:var(--plus)"></i>pushes the neuron up</span>
+    <span><i style="background:var(--minus)"></i>pushes it down</span>
+    <span><i style="background:var(--glow)"></i>the neuron firing</span>
+    <span>empty cells stay silent</span>
+  </div>
+
+  <div class="ctl">
+    <button id="swap">Swap X ↔ O</button>
+    <button id="reset">Reset</button>
+  </div>
+
+  <ol>
+    <li><b>Empty is silent.</b> Drag the synapse of an empty cell as hard as you like. Does anything flow?</li>
+    <li><b>Same pattern, other player.</b> Press <em>Swap</em>. Two in a row is still two in a row. Does the neuron still fire?</li>
+  </ol>
+  <p class="lede" style="font-size:.85rem">Weights here are picked by hand to make the idea visible. They are not learned.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+const START = {board: ['X','X','', '','O','', '','',''], w: [2,2,0, 0,0,0, 0,0,0], b: -2};
+const TARGET = 2;
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = {plus: css('--plus'), minus: css('--minus'), glow: css('--glow'), wire: css('--wire'), cell: css('--cell'), ambient: css('--ambient'), muted: css('--muted')};
+const value = c => c === 'X' ? 1 : c === 'O' ? -1 : 0;
+const sigma = z => 1 / (1 + Math.exp(-z));
+const fmt = n => String(+n.toFixed(2)).replace('-', '−');
+const clampW = v => Math.max(-4, Math.min(4, Math.round(v * 2) / 2));
+const signCol = v => v > 0 ? C.plus : v < 0 ? C.minus : C.wire;
+
+let board, w, b, x = [], z = 0, y = 0;
+const SOMA = {x: 600, y: 270, r: 58}, BIAS = {x: 600, y: 470}, TERM = {x: 880, y: 270};
+const inXY = i => ({x: 110 + (i % 3) * 82, y: 188 + Math.floor(i / 3) * 82});
+
+const sway = (i, t) => still ? 0 : 5 * Math.sin(t * 0.9 + i * 1.7);
+function bez(p, t) {
+  const u = 1 - t, a = u*u*u, b2 = 3*u*u*t, c = 3*u*t*t, d = t*t*t;
+  return {x: a*p[0].x + b2*p[1].x + c*p[2].x + d*p[3].x, y: a*p[0].y + b2*p[1].y + c*p[2].y + d*p[3].y};
+}
+const pathD = p => `M${p[0].x},${p[0].y}C${p[1].x},${p[1].y} ${p[2].x},${p[2].y} ${p[3].x},${p[3].y}`;
+function dendrite(i, t) {
+  const s = sway(i, t);
+  if (i === 9) return [BIAS, {x: BIAS.x - 50 + s, y: BIAS.y - 70}, {x: SOMA.x + 40 - s, y: SOMA.y + 120}, {x: SOMA.x, y: SOMA.y + SOMA.r * 0.9}];
+  const c = inXY(i), col = i % 3 - 1;
+  const ang = (c.y - SOMA.y) / 160;                          // where it touches the cell body
+  const end = {x: SOMA.x - SOMA.r * 0.92 * Math.cos(ang), y: SOMA.y + SOMA.r * 0.92 * Math.sin(ang)};
+  return [{x: c.x + 26, y: c.y}, {x: c.x + 150, y: c.y + col * 34 + s}, {x: SOMA.x - 170, y: SOMA.y + (c.y - SOMA.y) * 0.5 + col * 24 - s}, end];
+}
+const SYN_T = 0.6;
+
+// ---- scene ----
+const svg = d3.select('#viz');
+const defs = svg.append('defs');
+function glowFilter(id, dev) {
+  const f = defs.append('filter').attr('id', id).attr('x', '-100%').attr('y', '-100%').attr('width', '300%').attr('height', '300%');
+  f.append('feGaussianBlur').attr('stdDeviation', dev).attr('result', 'b');
+  const m = f.append('feMerge'); m.append('feMergeNode').attr('in', 'b'); m.append('feMergeNode').attr('in', 'SourceGraphic');
+}
+glowFilter('glow', 4); glowFilter('bigglow', 12);
+const somaGrad = defs.append('radialGradient').attr('id', 'somaGrad');
+const gs0 = somaGrad.append('stop').attr('offset', '0%');
+const gs1 = somaGrad.append('stop').attr('offset', '100%');
+
+const gAmbient = svg.append('g').attr('opacity', 0.5);
+const gWires = svg.append('g'), gSparks = svg.append('g').attr('filter', 'url(#glow)');
+const gRipples = svg.append('g'), gSoma = svg.append('g'), gInputs = svg.append('g'), gSyn = svg.append('g');
+const gTrace = svg.append('g');
+
+// ambient: a faint web of other neurons drifting behind, so this one feels like part of a brain
+const amb = d3.range(46).map(k => ({bx: 20 + Math.random() * 960, by: 20 + Math.random() * 400, ph: Math.random() * 6.3, r: 2 + Math.random() * 3}));
+const ambLinks = [];
+amb.forEach((a, i) => {
+  amb.map((o, j) => ({j, d: Math.hypot(a.bx - o.bx, a.by - o.by)})).filter(o => o.j !== i).sort((p, q) => p.d - q.d).slice(0, 2)
+    .forEach(o => { if (o.d < 190) ambLinks.push([i, o.j]); });
+});
+const ambLineSel = gAmbient.selectAll('line').data(ambLinks).join('line').attr('stroke', C.ambient).attr('stroke-opacity', 0.18);
+const ambNodeSel = gAmbient.selectAll('circle.n').data(amb).join('circle').attr('class', 'n').attr('r', d => d.r).attr('fill', C.ambient).attr('fill-opacity', 0.35);
+const ambPos = (a, t) => ({x: a.bx + (still ? 0 : 7 * Math.sin(t * 0.25 + a.ph)), y: a.by + (still ? 0 : 7 * Math.cos(t * 0.21 + a.ph))});
+
+svg.append('text').attr('class', 'hand').attr('x', 192).attr('y', 120).attr('text-anchor', 'middle').attr('font-size', 26).text('inputs  (the board)');
+svg.append('text').attr('class', 'hand').attr('x', SOMA.x).attr('y', 168).attr('text-anchor', 'middle').attr('font-size', 26).text('one neuron');
+svg.append('text').attr('class', 'hand').attr('x', TERM.x + 20).attr('y', 168).attr('text-anchor', 'middle').attr('font-size', 24).text('play top-right?');
+
+const wires = gWires.selectAll('path.d').data(d3.range(10)).join('path').attr('class', 'd').attr('fill', 'none').attr('stroke-linecap', 'round');
+const axon = gWires.append('path').attr('fill', 'none').attr('stroke-width', 4).attr('stroke-linecap', 'round');
+const BRANCH = [[-34, -46], [-10, 0], [-34, 46]].map(([dx, dy]) => ({x: TERM.x + 50 + dx, y: TERM.y + dy}));
+const branches = gWires.selectAll('path.br').data(BRANCH).join('path').attr('class', 'br').attr('fill', 'none').attr('stroke-width', 2.5).attr('stroke-linecap', 'round');
+const boutons = gWires.selectAll('circle.bt').data(BRANCH).join('circle').attr('class', 'bt').attr('r', 6).attr('cx', d => d.x).attr('cy', d => d.y);
+
+// inputs: small cells shaped like the board; X glows teal, O glows orange, empty is dark
+const inputs = gInputs.selectAll('g').data(d3.range(9)).join('g').attr('class', 'input').attr('tabindex', 0).attr('role', 'button')
+  .on('click', (e, i) => cycle(i))
+  .on('keydown', (e, i) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cycle(i); } });
+inputs.append('path').attr('class', 'body').attr('stroke-width', 2);
+inputs.append('circle').attr('class', 'ring').attr('r', 34).attr('fill', 'none').attr('stroke', C.glow).attr('stroke-opacity', i => i === TARGET ? .7 : 0).attr('stroke-dasharray', '5 5');
+inputs.append('text').attr('class', 'mark');
+
+const biasG = gSoma.append('g').attr('transform', `translate(${BIAS.x},${BIAS.y})`);
+biasG.append('circle').attr('r', 14).attr('fill', C.cell).attr('stroke', C.wire).attr('stroke-width', 2);
+biasG.append('text').attr('class', 'hand').attr('x', 24).attr('dy', 7).attr('font-size', 22).text('bias');
+
+const soma = gSoma.append('path').attr('fill', 'url(#somaGrad)').attr('stroke-width', 2.5);
+const nucleus = gSoma.append('circle').attr('cx', SOMA.x).attr('cy', SOMA.y).attr('filter', 'url(#bigglow)');
+
+const syns = gSyn.selectAll('g').data(d3.range(10)).join('g').attr('class', 'syn').attr('tabindex', 0)
+  .attr('role', 'slider').attr('aria-valuemin', -4).attr('aria-valuemax', 4)
+  .attr('aria-label', i => i === 9 ? 'bias' : `synapse from cell ${i + 1}`)
+  .on('keydown', (e, i) => {
+    const step = {ArrowUp: .5, ArrowRight: .5, ArrowDown: -.5, ArrowLeft: -.5}[e.key];
+    if (step) { e.preventDefault(); setW(i, getW(i) + step); }
+  })
+  .on('pointerenter focus', (e, i) => { hover = i; update(); })
+  .on('pointerleave blur', () => { hover = null; update(); })
+  .call(d3.drag()
+    .on('start', function (e, i) { this._y0 = e.y; this._w0 = getW(i); hover = i; })
+    .on('drag', function (e, i) { setW(i, this._w0 - (e.y - this._y0) / 18); })
+    .on('end', () => { hover = null; update(); }));
+syns.append('circle').attr('stroke-width', 2);
+syns.append('text').attr('class', 'tip').attr('x', 16).attr('dy', -10);
+let hover = null;
+
+// the signal trace: what an electrode on this neuron would record
+const TR = {x: 360, y: 520, w: 600, h: 44};
+gTrace.append('text').attr('class', 'small').attr('x', TR.x - 12).attr('y', TR.y + 4).attr('text-anchor', 'end').text('signal');
+gTrace.append('line').attr('x1', TR.x).attr('x2', TR.x + TR.w).attr('y1', TR.y + TR.h / 2).attr('y2', TR.y + TR.h / 2).attr('stroke', C.wire).attr('stroke-dasharray', '2 4');
+const traceLine = gTrace.append('path').attr('fill', 'none').attr('stroke', C.glow).attr('stroke-width', 1.8);
+const trace = new Array(240).fill(0);
+
+const getW = i => i === 9 ? b : w[i];
+function setW(i, v) { v = clampW(v); if (i === 9) b = v; else w[i] = v; update(); }
+function cycle(i) { board[i] = {'': 'X', X: 'O', O: ''}[board[i]]; update(); }
+
+function update() {
+  x = board.map(value);
+  z = x.reduce((s, v, i) => s + v * w[i], 0) + b;
+  y = sigma(z);
+  inputs.select('text').text(i => board[i]);
+  inputs.select('path.body').attr('fill', i => x[i] ? d3.interpolateRgb(C.cell, signCol(x[i]))(0.35) : C.cell)
+    .attr('stroke', i => x[i] ? signCol(x[i]) : C.wire);
+  inputs.attr('aria-label', i => `input ${i + 1}: ${board[i] || 'empty'}`);
+  wires.attr('stroke', i => signCol(getW(i))).attr('stroke-width', i => 1.2 + Math.abs(getW(i)) * 1.5)
+    .attr('stroke-opacity', i => (i === 9 || x[i]) ? 0.8 : 0.25);
+  syns.select('circle').attr('r', i => 6 + Math.abs(getW(i)) * 1.6).attr('fill', i => signCol(getW(i))).attr('stroke', css('--panel'));
+  syns.select('text').text(i => hover === i ? (i === 9 ? 'bias ' : 'weight ') + fmt(getW(i)) : '');
+  syns.attr('aria-valuenow', i => getW(i));
+}
+
+// ---- firing: spikes come faster the more the neuron likes the board ----
+let sparks = [], pulses = [], ripples = [], burst = [], flash = 0, spikeTrace = 0, last = 0, rippleT = 0;
+const blob = d3.lineRadial().curve(d3.curveCardinalClosed);
+function fire() {
+  flash = 1; spikeTrace = 1;
+  ripples.push({a: 0});
+  pulses.push({t: 0});
+}
+function frame(ms) {
+  const t = ms / 1000, dt = Math.min(0.05, t - last); last = t;
+
+  // ambient web
+  const ap = amb.map(a => ambPos(a, t));
+  ambNodeSel.attr('cx', (d, i) => ap[i].x).attr('cy', (d, i) => ap[i].y);
+  ambLineSel.attr('x1', d => ap[d[0]].x).attr('y1', d => ap[d[0]].y).attr('x2', d => ap[d[1]].x).attr('y2', d => ap[d[1]].y);
+
+  // inputs breathe a little when they carry a signal
+  inputs.attr('transform', i => { const c = inXY(i); return `translate(${c.x},${c.y})`; });
+  inputs.select('path.body').attr('d', i => {
+    const r = 25 * (1 + (x[i] && !still ? 0.05 * Math.sin(t * 3 + i) : 0));
+    return blob(d3.range(0, 2 * Math.PI, Math.PI / 6).map(a => [a, r * (1 + (still ? 0 : 0.05 * Math.sin(3 * a + t + i)))]));
+  });
+
+  const ps = d3.range(10).map(i => dendrite(i, t));
+  wires.attr('d', i => pathD(ps[i]));
+  syns.attr('transform', i => { const p = bez(ps[i], SYN_T); return `translate(${p.x},${p.y})`; });
+
+  // the cell body: breathes, swells with y, flashes on every spike
+  flash *= Math.exp(-dt * 7);
+  const R = SOMA.r * (1 + (still ? 0 : 0.04 * Math.sin(t * 2.2)) + 0.1 * y + 0.08 * flash);
+  soma.attr('d', blob(d3.range(0, 2 * Math.PI, Math.PI / 10).map(a => [a, R * (1 + (still ? 0 : 0.06 * Math.sin(3 * a + t) + 0.04 * Math.sin(5 * a - 1.3 * t)))])))
+    .attr('transform', `translate(${SOMA.x},${SOMA.y})`).attr('stroke', d3.interpolateRgb(C.wire, C.glow)(Math.min(1, 0.3 + y * 0.5 + flash)));
+  const heat = Math.min(1, 0.15 * y + 0.85 * flash);
+  gs0.attr('stop-color', d3.interpolateRgb(C.cell, C.glow)(0.25 + 0.75 * Math.max(heat, y * 0.6)));
+  gs1.attr('stop-color', d3.interpolateRgb(C.cell, C.glow)(0.1 + 0.4 * heat));
+  nucleus.attr('r', 10 + 10 * y + 10 * flash).attr('fill', C.glow).attr('opacity', 0.15 + 0.35 * y + 0.5 * flash);
+
+  // axon to its terminal branches
+  const ax = [{x: SOMA.x + R, y: SOMA.y}, {x: SOMA.x + R + 60, y: SOMA.y + sway(11, t)}, {x: TERM.x - 80, y: TERM.y - sway(12, t)}, TERM];
+  axon.attr('d', pathD(ax)).attr('stroke', C.glow).attr('stroke-opacity', 0.2 + 0.4 * y);
+  branches.attr('d', d => `M${TERM.x},${TERM.y}Q${TERM.x + 18},${(TERM.y + d.y) / 2} ${d.x},${d.y}`).attr('stroke', C.glow).attr('stroke-opacity', 0.2 + 0.4 * y);
+  boutons.attr('fill', C.glow).attr('fill-opacity', 0.25 + 0.6 * y);
+
+  if (!still) {
+    // dendrite sparks: one per unit of w·x, coloured by its sign; empty cells send none
+    for (let i = 0; i < 10; i++) {
+      const signal = i === 9 ? b : w[i] * x[i];
+      if (signal && Math.random() < Math.abs(signal) * 1.5 * dt) sparks.push({i, t: 0, s: Math.sign(signal)});
+    }
+    sparks.forEach(s => s.t += dt * 0.6);
+    sparks = sparks.filter(s => s.t < 1);
+    if (Math.random() < 7 * y * y * dt) fire();
+    pulses.forEach(p => p.t += dt * 1.4);
+    pulses.filter(p => p.t >= 1).forEach(() => BRANCH.forEach(br => d3.range(5).forEach(() =>
+      burst.push({x: br.x, y: br.y, vx: (Math.random() + .3) * 70, vy: (Math.random() - .5) * 90, life: 1}))));
+    pulses = pulses.filter(p => p.t < 1);
+    ripples.forEach(r => r.a += dt * 1.1); ripples = ripples.filter(r => r.a < 1);
+    burst.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 1.6; }); burst = burst.filter(p => p.life > 0);
+
+    const dots = [
+      ...sparks.map(s => ({...bez(ps[s.i], s.t), r: 3.5, c: s.s > 0 ? C.plus : C.minus, o: 1})),
+      ...pulses.map(p => ({...bez(ax, p.t), r: 6, c: C.glow, o: 1})),
+      ...burst.map(p => ({x: p.x, y: p.y, r: 2.5, c: C.glow, o: p.life})),
+    ];
+    gSparks.selectAll('circle').data(dots).join('circle').attr('cx', d => d.x).attr('cy', d => d.y).attr('r', d => d.r).attr('fill', d => d.c).attr('opacity', d => d.o);
+    gRipples.selectAll('circle').data(ripples).join('circle').attr('cx', SOMA.x).attr('cy', SOMA.y).attr('fill', 'none')
+      .attr('stroke', C.glow).attr('stroke-width', d => 3 * (1 - d.a)).attr('r', d => R + d.a * 130).attr('opacity', d => 0.8 * (1 - d.a));
+  }
+
+  // signal trace: resting level follows y, every spike draws a sharp peak
+  spikeTrace *= Math.exp(-dt * 25);
+  trace.push((0.2 + 0.25 * y) + 0.55 * spikeTrace + (still ? 0 : 0.015 * Math.sin(t * 13))); trace.shift();
+  const xs = d3.scaleLinear([0, trace.length - 1], [TR.x, TR.x + TR.w]);
+  traceLine.attr('d', d3.line((v, i) => xs(i), v => TR.y + TR.h - v * TR.h * 1.4)(trace));
+}
+
+function reset() { board = [...START.board]; w = [...START.w]; b = START.b; update(); }
+document.getElementById('swap').onclick = () => { board = board.map(c => ({X: 'O', O: 'X', '': ''})[c]); update(); };
+document.getElementById('reset').onclick = reset;
+reset();
+frame(0);
+d3.timer(frame);
+</script>
+</body>
+</html>
