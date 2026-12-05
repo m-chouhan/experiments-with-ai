@@ -37,5 +37,5 @@ figures/         how the GIFs are made (with my-portfolio/tools/sketch-gifs)
 raw-notes/       the handwritten notes the post started from
 ```
 
-**Next:** [004](../004-gradient-descent/) trains the same neuron with a sigmoid and gradient
-descent, nudging on every example by how wrong it was.
+**Next:** [004](../004-teaching-a-neural-net-tic-tac-toe/) adds a hidden layer and teaches a network
+tic-tac-toe, with gradient descent.

@@ -1,0 +1,283 @@
+# Let's Build GPT From Scratch (Part 03): I Made a Neural Net Play Tic-Tac-Toe. Here's What I Learned.
+
+
+
+---
+
+```
+X X .
+. O .     You're O. Where do you play?
+. . .
+```
+
+You answered before you finished reading this sentence, right? :P Now the real question: **how** do you know? You just see two in a row, and you already know the answer.
+
+So how do we let a machine learn that? How do we teach it patterns like these?
+
+In [the last post](https://mchouhan.co.in/blogs/lets-build-gpt-from-scratch-02/), we taught a single neuron to tell even numbers from odd ones. Today we go a bit further: we want to teach a machine a more complex set of patterns. How do we do that? That's what we'll figure out today.
+
+
+
+---
+
+## Where are we?
+
+A quick recap of [Part 02](https://mchouhan.co.in/blogs/lets-build-gpt-from-scratch-02/):
+
+- A neuron takes some inputs, weighs each one, adds them up, and fires (or doesn't).
+- It **learns** by guessing, checking how wrong it was, and nudging its weights a tiny bit.
+- One neuron learned to tell even numbers from odd ones. :yay:
+
+Stated ever so slightly more formally, the algorithm is as follows:
+
+> 1. Start off with a neuron having random weights and a training set.
+> 2. For the inputs of an example in the training set, compute the neuron's output: the weighted sum of its inputs plus the bias, passed through a function that squashes it into a number between 0 and 1.
+> 3. Compare the output with the output that is known to be correct for the example, and nudge every weight in the direction that makes the error smaller: a big nudge if the output was far off, a small one if it was close.
+> 4. Go to the next example in the training set and repeat steps 2–4 until the error stops shrinking.
+
+Today: neurons that feed *other* neurons. By the end of this post you'll play tic-tac-toe against one. And maybe lose. hehe
+
+---
+
+## Nine neurons. What could go wrong?
+
+So, if you had to teach a neural net tic-tac-toe, where would you start?
+
+Let's start with what we already have. One neuron learned to answer one question: *is this number odd?*
+
+A tic-tac-toe board has 9 cells. So what if we ask 9 questions? One neuron per cell, and each one answers: *how good is it to play here?*
+
+```
+neuron 0   neuron 1   neuron 2
+neuron 3   neuron 4   neuron 5
+neuron 6   neuron 7   neuron 8
+```
+
+Whichever neuron fires the brightest, that's where we play. Same trick as Part 02, just nine times.
+
+Simple. What could go wrong? :P
+
+Before we find out, we have a few questions to answer.
+
+### How does a board become numbers?
+
+A neuron only understands numbers. A board is X's, O's and dots.
+
+First idea: X = 1, O = −1, empty = 0. Nine cells, nine numbers. Neat, right? Think about it for a second before you read on. :thinking:
+
+There are two problems:
+
+- **Empty is 0, and anything times 0 is 0.** Whatever weight a neuron gives an empty cell, it adds nothing. So a neuron can never say "this cell being empty matters". In tic-tac-toe, *empty* is the whole question!
+- **Is X good or bad?** It depends on whose turn it is. The same board needs opposite answers for X and for O.
+
+So instead, each cell gets three switches: is it *mine*? Is it *theirs*? Is it *empty*? Exactly one of them is on. "Mine" always means the player whose turn it is. That way the network never needs to know X from O. It just learns to play *its* side.
+
+9 cells × 3 switches = **27 inputs**. Here's the board from the start of the post, seen from O's side:
+
+```
+board          mine (O)    theirs (X)    empty
+
+X X .          0 0 0       1 1 0         0 0 1
+. O .    →     0 1 0       0 0 0         1 0 1
+. . .          0 0 0       0 0 0         1 1 1
+```
+
+Three little boards, stacked. That's all the network ever sees. This trick is called **one-hot encoding**: a row of switches where exactly one is "hot". (In the code: `switches_for` in `game.py`.)
+
+### What's the right answer?
+
+Step 3 of our loop says *compare with the output that is known to be correct*. So who tells us the correct move?
+
+For tic-tac-toe, we can simply work it out. A perfect player called **minimax** plays every possible game to the end and tells us which moves are the best. We ask it about every position where someone has to move. There are **4,520** of them.
+
+For each position, the right answer (the *target*) is 9 numbers: 1 on the best move and 0 everywhere else. If two moves are equally good, they share it: 0.5 each. For our board:
+
+```
+target
+
+0 0 1
+0 0 0     block top-right. obviously.
+0 0 0
+```
+
+### Wire it up
+
+Each of the 9 neurons looks at all 27 switches. Every neuron has its own weight for every switch, plus a bias.
+
+```
+27 switches                    9 neurons
+
+mine    ●●●●●●●●●  ─┐
+theirs  ●●●●●●●●●  ─┼──────▶  ○○○○○○○○○   one per cell
+empty   ●●●●●●●●●  ─┘
+                   (every switch connects to every neuron)
+```
+
+27 × 9 weights + 9 biases = **252 numbers**. That's the whole brain.
+
+Training is the loop from the recap, unchanged: guess, compare with the target, nudge, repeat.
+
+### Pick a move
+
+Feed in a board, and out come 9 numbers. Skip the cells that are already taken, and play the brightest of the rest.
+
+### Grade it
+
+We hold back 20% of the positions and never train on them: 3,616 to learn from, 904 to test on. A move counts as right if it's one of minimax's best moves.
+
+But first, what's a good score? A player who just picks a random empty cell is right **58.3%** of the time. That's higher than you'd think, because in lots of positions many moves are equally good. So that's the number to beat.
+
+### So, how did it do?
+
+```
+          train    test
+before    56.7%   55.9%
+epoch 1   67.6%   67.5%
+epoch 2   71.1%   68.4%
+epoch 10  68.2%   66.8%
+epoch 25  71.0%   68.4%
+epoch 50  68.0%   65.2%
+```
+
+About **68%**. Random gets 58%. :/
+
+It's better than random, so it did learn *something*. That surprised me, honestly. But two things bugged me:
+
+- **The training score is just as bad.** It can't even get the positions it has *seen* right. It isn't memorising. It's stuck.
+- **It got there after one pass.** Epoch 1: 67.5%. Then it wobbles around for 49 more epochs, and more training buys nothing.
+
+That's not a network that needs more training. It's a network that has hit its ceiling.
+
+### The board it misses
+
+```
+O . .
+. X .     O to move. Where do you play?
+. X .
+```
+
+Top-middle, right? X is about to win down the middle column.
+
+Our nine neurons give top-middle **0.10** and bottom-right **0.16**. So it plays bottom-right, and X wins. :/
+
+### Why?
+
+Every switch gets one fixed weight, no matter what else is on the board. Look at the top-middle neuron. "X in the centre" pushes it up a bit. "X at the bottom-middle" pushes it up a bit. But it's the two *together* that mean "block now!", and a single neuron has no way to say *together*. It can only add things up. An X in the centre pushes top-middle up by the same amount whether there's an X below it or not.
+
+Remember the straight cut from Part 02? One neuron can only make one straight cut. Tic-tac-toe needs more than that.
+
+Want to see it yourself? `uv run train_single_layer.py`
+
+### Can we do better?
+
+What we need is something that notices "these two, *together*". Our neurons only look at the board. But what if a neuron could look at *other neurons*?
+
+---
+
+## Stack them
+
+Here's the idea: put a layer of neurons in between. Say, 18 of them. Each one looks at the 27 switches, just like before. Then our 9 cell neurons look at *those 18* instead of the board.
+
+```
+27 switches  ───▶  18 neurons  ───▶  9 cells
+  (board)          (hidden)         (the move)
+```
+
+Now one of the middle neurons could learn to light up for "two X's in the middle column". The top-middle neuron then just has to listen to that one. The combining happens in the middle layer. We call it the **hidden** layer, because we never tell those neurons what to look for. They figure it out.
+
+> 🖼️ TODO: the network diagram from the artifact.
+
+Fun fact: your brain does something similar. In 1959, Hubel and Wiesel found that cells in the visual cortex come in layers: some fire for simple edges, and the ones after them combine edges into shapes.
+
+Everything else stays the same: the 27 switches, the target, picking the brightest cell, the grading. Only the wiring changes. It's 27 × 18 + 18 weights and biases into the hidden layer, and 18 × 9 + 9 out of it, so **675** numbers now.
+
+Now let's train it, with the same loop from the recap. Step 3: *compare the output with the output that is known to be correct*.
+
+For the 9 output neurons, easy. We know the right move. But the 18 hidden neurons in the middle? Nobody ever told us what *they* should output. There's no right answer for them to compare with.
+
+So when the network makes a wrong move, which of the **675** weights do we nudge? And by how much? :thinking:
+
+If that question feels hard, you're in good company. 👇
+
+---
+
+## 🐇 Rabbit hole: the seventeen-year question
+
+*Feel free to skip this. Nothing later depends on it. But I couldn't stop reading about it.*
+
+Stacking neurons wasn't a new idea, even in the 1960s. Everyone knew layers would be more powerful. The problem was exactly our question: once you have layers, which weights do you nudge? Who gets the blame for a wrong answer?
+
+In 1961, [Marvin Minsky](https://en.wikipedia.org/wiki/Marvin_Minsky) gave it a name: the *credit assignment problem*. In 1969, he and Seymour Papert wrote a book called *Perceptrons* showing that a single layer of neurons can't learn even very simple patterns. You need layers, and nobody knew how to train layers. Funding dried up. People call what came next the first **AI winter**. ❄️
+
+Then, in 1974, a PhD student named [Paul Werbos](https://en.wikipedia.org/wiki/Paul_Werbos) worked it out. Fun fact: he was partly inspired by *Freud*, of all people. He went to MIT to show Minsky himself:
+
+> "I proposed that we do a joint paper showing that MLPs can in fact overcome the earlier problems … But Minsky was not interested. In fact, no one at MIT or Harvard or any place I could find was interested at the time."
+
+So the answer sat in a thesis for twelve years. :/ It took until **1986**, when Rumelhart, Hinton and Williams wrote it up clearly, for the world to finally listen. Neural nets were back.
+
+Seventeen years. We'll do it in an afternoon, in about 40 lines of numpy. Not because we're smarter, hehe, but because they already did the hard part. :P
+
+*Want to go further down? Andrey Kurenkov's [A Brief History of Neural Nets and Deep Learning](https://www.skynettoday.com/overviews/neural-net-history) is where I fell in. The Werbos quote is from there.*
+
+---
+
+## Did it work?
+
+First, the answer to our question has a name: **backpropagation**. The rough idea: start at the output, where we *do* know the miss, and pass the blame backwards. Each hidden neuron gets a share, depending on how much it pushed towards the wrong answer.
+
+Honestly, I'm not fully comfortable with the details yet. The good news is that we don't need them to build. In our code it's one line: `network.backprop` works out "which way, and how much" for every weight, and `network.nudge` is the same nudge as before. If you want to go deeper right now, [3Blue1Brown's videos](https://www.3blue1brown.com/topics/neural-networks) (chapters 3 and 4), [Nielsen's chapter 2](http://neuralnetworksanddeeplearning.com/chap2.html) and [Karpathy's micrograd video](https://www.youtube.com/watch?v=VMj-3S1tku0) are great. I'll come back to it in a later post.
+
+So, did it work? `uv run train.py`:
+
+```
+          train    test
+before    54.6%   56.0%
+epoch 1   66.5%   67.9%
+epoch 10  87.6%   84.2%
+epoch 25  93.4%   89.6%
+epoch 50  92.9%   90.6%
+```
+
+**90.6%** on positions it has never seen. Nine neurons: about 68%. Random: 58%. :yay:
+
+Look at epoch 1: 67.9%. That's right about where our nine neurons got stuck *forever*. This time it keeps climbing.
+
+And the board it used to miss?
+
+```
+O . .
+. X .     top-middle: 0.41 (it was 0.10)
+. X .
+```
+
+It blocks. 💪
+
+> 📝 TODO: maybe open up one hidden neuron and show what it learned to look for. A "two in a row" detector would be the dream. Check that one is actually that clean before promising it.
+
+It's not perfect, though. It still gets about 1 in 10 positions wrong.
+
+---
+
+## Play it
+
+Your turn:
+
+```
+uv run play.py
+```
+
+The weights are already saved in the repo, so there's no training needed. Pick X or O, and the network shows its 9 numbers after every move, so you can watch it think.
+
+> 🖼️ TODO: a screenshot or GIF of a game.
+
+> 📝 TODO: play a few games. Where does it still lose? Write that here.
+
+If you beat it, tell me how. :P
+
+---
+
+## What's next
+
+Tic-tac-toe was a nice toy, because we had a perfect player to tell us the right answer every time. Language doesn't have one.
+
+Next, we go back to language: the same stacked network, but predicting the next character instead of the next move. That's the road to Karpathy's makemore.
