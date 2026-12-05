@@ -18,7 +18,7 @@ h1{font-family:var(--hand);font-size:2.5rem;line-height:1.05;margin:0}
 .lede{margin:0;color:var(--muted);max-width:72ch}
 .stage{background:radial-gradient(ellipse at 60% 45%,#16202e 0%,var(--panel) 70%);border:1px solid var(--line);border-radius:16px;overflow:hidden}
 svg{display:block;width:100%;height:auto;user-select:none}
-.input{cursor:pointer} .input:focus-visible .ring{stroke:var(--glow);stroke-width:3}
+.input,.grab{cursor:grab} .dragging{cursor:grabbing} .input:focus-visible .ring{stroke:var(--glow);stroke-width:3}
 .syn{cursor:ns-resize} .syn:focus-visible circle{stroke:var(--glow);stroke-width:3}
 .mark{font:600 24px var(--body);text-anchor:middle;dominant-baseline:central;fill:var(--ink);pointer-events:none}
 .hand{font-family:var(--hand);fill:var(--ink)}
@@ -37,7 +37,7 @@ ol{margin:0;padding-left:1.2em;color:var(--muted)} ol b{color:var(--ink)}
   <h1>One neuron looks at the board</h1>
   <p class="lede">Nine input cells, laid out like the board, all wired into one neuron that asks:
   <em>should I play top-right?</em> Click an input to place X or O. Drag a synapse (the bulb on a wire)
-  up to strengthen it or down to make it push the other way.</p>
+  up to strengthen it or down to make it push the other way. Everything else you can drag around, just for fun.</p>
 
   <div class="stage"><svg id="viz" viewBox="0 0 1000 580" role="img" aria-label="Nine input cells wired to one neuron, which fires when it likes the board"></svg></div>
 
@@ -51,6 +51,7 @@ ol{margin:0;padding-left:1.2em;color:var(--muted)} ol b{color:var(--ink)}
   <div class="ctl">
     <button id="swap">Swap X ↔ O</button>
     <button id="reset">Reset</button>
+    <button id="tidy">Tidy up</button>
   </div>
 
   <ol>
@@ -75,7 +76,10 @@ const signCol = v => v > 0 ? C.plus : v < 0 ? C.minus : C.wire;
 
 let board, w, b, x = [], z = 0, y = 0;
 const SOMA = {x: 600, y: 270, r: 58}, BIAS = {x: 600, y: 470}, TERM = {x: 880, y: 270};
-const inXY = i => ({x: 110 + (i % 3) * 82, y: 188 + Math.floor(i / 3) * 82});
+const HOME = {inputs: d3.range(9).map(i => ({x: 110 + (i % 3) * 82, y: 188 + Math.floor(i / 3) * 82})),
+  soma: {...SOMA}, bias: {...BIAS}, term: {...TERM}};
+const pos = HOME.inputs.map(p => ({...p}));
+const inXY = i => pos[i];
 
 const sway = (i, t) => still ? 0 : 5 * Math.sin(t * 0.9 + i * 1.7);
 function bez(p, t) {
@@ -83,13 +87,17 @@ function bez(p, t) {
   return {x: a*p[0].x + b2*p[1].x + c*p[2].x + d*p[3].x, y: a*p[0].y + b2*p[1].y + c*p[2].y + d*p[3].y};
 }
 const pathD = p => `M${p[0].x},${p[0].y}C${p[1].x},${p[1].y} ${p[2].x},${p[2].y} ${p[3].x},${p[3].y}`;
+// works wherever things are dragged: start on the input's edge, bow sideways, land on the cell body
 function dendrite(i, t) {
-  const s = sway(i, t);
-  if (i === 9) return [BIAS, {x: BIAS.x - 50 + s, y: BIAS.y - 70}, {x: SOMA.x + 40 - s, y: SOMA.y + 120}, {x: SOMA.x, y: SOMA.y + SOMA.r * 0.9}];
-  const c = inXY(i), col = i % 3 - 1;
-  const ang = (c.y - SOMA.y) / 160;                          // where it touches the cell body
-  const end = {x: SOMA.x - SOMA.r * 0.92 * Math.cos(ang), y: SOMA.y + SOMA.r * 0.92 * Math.sin(ang)};
-  return [{x: c.x + 26, y: c.y}, {x: c.x + 150, y: c.y + col * 34 + s}, {x: SOMA.x - 170, y: SOMA.y + (c.y - SOMA.y) * 0.5 + col * 24 - s}, end];
+  const s = sway(i, t), c = i === 9 ? BIAS : inXY(i), col = i === 9 ? 0 : i % 3 - 1;
+  const dx = SOMA.x - c.x, dy = SOMA.y - c.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+  const nx = -uy, ny = ux;                                   // sideways
+  const th = Math.atan2(-dy * 2.2, -dx);                     // spread the landing points around the body
+  const end = {x: SOMA.x + SOMA.r * 0.92 * Math.cos(th), y: SOMA.y + SOMA.r * 0.92 * Math.sin(th)};
+  const start = {x: c.x + ux * (i === 9 ? 14 : 26), y: c.y + uy * (i === 9 ? 14 : 26)};
+  const bow1 = col * 34 + s + (i === 9 ? 40 : 0), bow2 = col * 24 - s;
+  return [start, {x: c.x + dx * 0.35 + nx * bow1, y: c.y + dy * 0.35 + ny * bow1},
+          {x: c.x + dx * 0.7 + nx * bow2, y: c.y + dy * 0.7 + ny * bow2}, end];
 }
 const SYN_T = 0.6;
 
@@ -122,15 +130,18 @@ const ambLineSel = gAmbient.selectAll('line').data(ambLinks).join('line').attr('
 const ambNodeSel = gAmbient.selectAll('circle.n').data(amb).join('circle').attr('class', 'n').attr('r', d => d.r).attr('fill', C.ambient).attr('fill-opacity', 0.35);
 const ambPos = (a, t) => ({x: a.bx + (still ? 0 : 7 * Math.sin(t * 0.25 + a.ph)), y: a.by + (still ? 0 : 7 * Math.cos(t * 0.21 + a.ph))});
 
-svg.append('text').attr('class', 'hand').attr('x', 192).attr('y', 120).attr('text-anchor', 'middle').attr('font-size', 26).text('inputs  (the board)');
-svg.append('text').attr('class', 'hand').attr('x', SOMA.x).attr('y', 168).attr('text-anchor', 'middle').attr('font-size', 26).text('one neuron');
-svg.append('text').attr('class', 'hand').attr('x', TERM.x + 20).attr('y', 168).attr('text-anchor', 'middle').attr('font-size', 24).text('play top-right?');
+const lblInputs = svg.append('text').attr('class', 'hand').attr('text-anchor', 'middle').attr('font-size', 26).text('inputs  (the board)');
+const lblSoma = svg.append('text').attr('class', 'hand').attr('text-anchor', 'middle').attr('font-size', 26).text('one neuron');
+const lblTerm = svg.append('text').attr('class', 'hand').attr('text-anchor', 'middle').attr('font-size', 24).text('play top-right?');
 
 const wires = gWires.selectAll('path.d').data(d3.range(10)).join('path').attr('class', 'd').attr('fill', 'none').attr('stroke-linecap', 'round');
 const axon = gWires.append('path').attr('fill', 'none').attr('stroke-width', 4).attr('stroke-linecap', 'round');
-const BRANCH = [[-34, -46], [-10, 0], [-34, 46]].map(([dx, dy]) => ({x: TERM.x + 50 + dx, y: TERM.y + dy}));
-const branches = gWires.selectAll('path.br').data(BRANCH).join('path').attr('class', 'br').attr('fill', 'none').attr('stroke-width', 2.5).attr('stroke-linecap', 'round');
-const boutons = gWires.selectAll('circle.bt').data(BRANCH).join('circle').attr('class', 'bt').attr('r', 6).attr('cx', d => d.x).attr('cy', d => d.y);
+const BR_OFF = [[16, -46], [40, 0], [16, 46]];
+const branchPts = () => BR_OFF.map(([dx, dy]) => ({x: TERM.x + dx, y: TERM.y + dy}));
+const gTerm = gWires.append('g').attr('class', 'grab');
+gTerm.append('circle').attr('class', 'hit').attr('r', 50).attr('fill', 'transparent');
+const branches = gTerm.selectAll('path.br').data(BR_OFF).join('path').attr('class', 'br').attr('fill', 'none').attr('stroke-width', 2.5).attr('stroke-linecap', 'round');
+const boutons = gTerm.selectAll('circle.bt').data(BR_OFF).join('circle').attr('class', 'bt').attr('r', 6);
 
 // inputs: small cells shaped like the board; X glows teal, O glows orange, empty is dark
 const inputs = gInputs.selectAll('g').data(d3.range(9)).join('g').attr('class', 'input').attr('tabindex', 0).attr('role', 'button')
@@ -140,12 +151,13 @@ inputs.append('path').attr('class', 'body').attr('stroke-width', 2);
 inputs.append('circle').attr('class', 'ring').attr('r', 34).attr('fill', 'none').attr('stroke', C.glow).attr('stroke-opacity', i => i === TARGET ? .7 : 0).attr('stroke-dasharray', '5 5');
 inputs.append('text').attr('class', 'mark');
 
-const biasG = gSoma.append('g').attr('transform', `translate(${BIAS.x},${BIAS.y})`);
+const biasG = gSoma.append('g').attr('class', 'grab');
 biasG.append('circle').attr('r', 14).attr('fill', C.cell).attr('stroke', C.wire).attr('stroke-width', 2);
 biasG.append('text').attr('class', 'hand').attr('x', 24).attr('dy', 7).attr('font-size', 22).text('bias');
 
-const soma = gSoma.append('path').attr('fill', 'url(#somaGrad)').attr('stroke-width', 2.5);
-const nucleus = gSoma.append('circle').attr('cx', SOMA.x).attr('cy', SOMA.y).attr('filter', 'url(#bigglow)');
+const gBody = gSoma.append('g').attr('class', 'grab');
+const soma = gBody.append('path').attr('fill', 'url(#somaGrad)').attr('stroke-width', 2.5);
+const nucleus = gBody.append('circle').attr('filter', 'url(#bigglow)').style('pointer-events', 'none');
 
 const syns = gSyn.selectAll('g').data(d3.range(10)).join('g').attr('class', 'syn').attr('tabindex', 0)
   .attr('role', 'slider').attr('aria-valuemin', -4).attr('aria-valuemax', 4)
@@ -171,9 +183,38 @@ gTrace.append('line').attr('x1', TR.x).attr('x2', TR.x + TR.w).attr('y1', TR.y +
 const traceLine = gTrace.append('path').attr('fill', 'none').attr('stroke', C.glow).attr('stroke-width', 1.8);
 const trace = new Array(240).fill(0);
 
+// ---- move things around, just for fun ----
+const clampX = v => Math.max(30, Math.min(970, v)), clampY = v => Math.max(30, Math.min(550, v));
+const mover = target => d3.drag().clickDistance(4)
+  .subject(e => target())
+  .on('start', function () { stopTidy(); d3.select(this).classed('dragging', true); })
+  .on('drag', function (e) { const p = target(); p.x = clampX(e.x); p.y = clampY(e.y); })
+  .on('end', function () { d3.select(this).classed('dragging', false); });
+inputs.each(function (i) { d3.select(this).call(mover(() => pos[i])); });
+gBody.call(mover(() => SOMA));
+biasG.call(mover(() => BIAS));
+gTerm.call(mover(() => TERM));
+
+let tidyTimer = null;
+function stopTidy() { if (tidyTimer) tidyTimer.stop(); tidyTimer = null; }
+function tidy() {
+  stopTidy();
+  const pairs = [...pos.map((p, i) => [p, HOME.inputs[i]]), [SOMA, HOME.soma], [BIAS, HOME.bias], [TERM, HOME.term]];
+  const from = pairs.map(([p]) => ({x: p.x, y: p.y}));
+  tidyTimer = d3.timer(el => {
+    const k = d3.easeElasticOut.amplitude(1).period(0.45)(Math.min(1, el / 1100));
+    pairs.forEach(([p, h], n) => { p.x = from[n].x + (h.x - from[n].x) * k; p.y = from[n].y + (h.y - from[n].y) * k; });
+    if (el >= 1100) stopTidy();
+  });
+}
+
 const getW = i => i === 9 ? b : w[i];
 function setW(i, v) { v = clampW(v); if (i === 9) b = v; else w[i] = v; update(); }
-function cycle(i) { board[i] = {'': 'X', X: 'O', O: ''}[board[i]]; update(); }
+function cycle(i) {
+  board[i] = {'': 'X', X: 'O', O: ''}[board[i]]; update();
+  if (board[i]) { inFlash[i] = 1; sparks.push({i, t: 0}); }      // the input fires the moment you place it
+}
+const inFlash = new Array(9).fill(0);
 
 function update() {
   x = board.map(value);
@@ -199,7 +240,7 @@ function fire() {
   pulses.push({t: 0});
 }
 function frame(ms) {
-  const t = ms / 1000, dt = Math.min(0.05, t - last); last = t;
+  const t = ms / 1000, dt = Math.max(0, Math.min(0.05, t - last)); last = t;
 
   // ambient web
   const ap = amb.map(a => ambPos(a, t));
@@ -208,6 +249,12 @@ function frame(ms) {
 
   // inputs breathe a little when they carry a signal
   inputs.attr('transform', i => { const c = inXY(i); return `translate(${c.x},${c.y})`; });
+  inFlash.forEach((f, i) => inFlash[i] = f * Math.exp(-dt * 4));
+  inputs.select('path.body').attr('stroke-width', i => 2 + 4 * inFlash[i]).attr('filter', i => inFlash[i] > 0.05 ? 'url(#glow)' : null);
+  biasG.attr('transform', `translate(${BIAS.x},${BIAS.y})`);
+  lblInputs.attr('x', d3.mean(pos, p => p.x)).attr('y', d3.min(pos, p => p.y) - 68);
+  lblSoma.attr('x', SOMA.x).attr('y', SOMA.y - 102);
+  lblTerm.attr('x', TERM.x + 20).attr('y', TERM.y - 102);
   inputs.select('path.body').attr('d', i => {
     const r = 25 * (1 + (x[i] && !still ? 0.05 * Math.sin(t * 3 + i) : 0));
     return blob(d3.range(0, 2 * Math.PI, Math.PI / 6).map(a => [a, r * (1 + (still ? 0 : 0.05 * Math.sin(3 * a + t + i)))]));
@@ -225,22 +272,24 @@ function frame(ms) {
   const heat = Math.min(1, 0.15 * y + 0.85 * flash);
   gs0.attr('stop-color', d3.interpolateRgb(C.cell, C.glow)(0.25 + 0.75 * Math.max(heat, y * 0.6)));
   gs1.attr('stop-color', d3.interpolateRgb(C.cell, C.glow)(0.1 + 0.4 * heat));
-  nucleus.attr('r', 10 + 10 * y + 10 * flash).attr('fill', C.glow).attr('opacity', 0.15 + 0.35 * y + 0.5 * flash);
+  nucleus.attr('cx', SOMA.x).attr('cy', SOMA.y).attr('r', 10 + 10 * y + 10 * flash).attr('fill', C.glow).attr('opacity', 0.15 + 0.35 * y + 0.5 * flash);
 
   // axon to its terminal branches
-  const ax = [{x: SOMA.x + R, y: SOMA.y}, {x: SOMA.x + R + 60, y: SOMA.y + sway(11, t)}, {x: TERM.x - 80, y: TERM.y - sway(12, t)}, TERM];
+  const adx = TERM.x - SOMA.x, ady = TERM.y - SOMA.y, al = Math.hypot(adx, ady) || 1;
+  const ax = [{x: SOMA.x + adx / al * R, y: SOMA.y + ady / al * R}, {x: SOMA.x + adx * 0.3, y: SOMA.y + ady * 0.3 + sway(11, t)},
+              {x: SOMA.x + adx * 0.75, y: SOMA.y + ady * 0.75 - sway(12, t)}, {x: TERM.x, y: TERM.y}];
+  const BRANCH = branchPts();
+  gTerm.select('.hit').attr('cx', TERM.x + 20).attr('cy', TERM.y);
   axon.attr('d', pathD(ax)).attr('stroke', C.glow).attr('stroke-opacity', 0.2 + 0.4 * y);
-  branches.attr('d', d => `M${TERM.x},${TERM.y}Q${TERM.x + 18},${(TERM.y + d.y) / 2} ${d.x},${d.y}`).attr('stroke', C.glow).attr('stroke-opacity', 0.2 + 0.4 * y);
-  boutons.attr('fill', C.glow).attr('fill-opacity', 0.25 + 0.6 * y);
+  branches.attr('d', (d, n) => `M${TERM.x},${TERM.y}Q${TERM.x + 18},${(TERM.y + BRANCH[n].y) / 2} ${BRANCH[n].x},${BRANCH[n].y}`).attr('stroke', C.glow).attr('stroke-opacity', 0.2 + 0.4 * y);
+  boutons.attr('cx', (d, n) => BRANCH[n].x).attr('cy', (d, n) => BRANCH[n].y).attr('fill', C.glow).attr('fill-opacity', 0.25 + 0.6 * y);
 
   if (!still) {
-    // dendrite sparks: one per unit of w·x, coloured by its sign; empty cells send none
-    for (let i = 0; i < 10; i++) {
-      const signal = i === 9 ? b : w[i] * x[i];
-      if (signal && Math.random() < Math.abs(signal) * 1.5 * dt) sparks.push({i, t: 0, s: Math.sign(signal)});
-    }
+    // every filled input (and the bias, whose input is always 1) sends sparks: that is x.
+    // at the synapse each spark becomes w·x: recoloured by its sign, sized by |w|, gone if w = 0.
+    for (let i = 0; i < 10; i++) if ((i === 9 || x[i]) && Math.random() < 1.6 * dt) sparks.push({i, t: 0});
     sparks.forEach(s => s.t += dt * 0.6);
-    sparks = sparks.filter(s => s.t < 1);
+    sparks = sparks.filter(s => s.t < 1 && !(s.t > SYN_T + 0.1 && getW(s.i) === 0));
     if (Math.random() < 7 * y * y * dt) fire();
     pulses.forEach(p => p.t += dt * 1.4);
     pulses.filter(p => p.t >= 1).forEach(() => BRANCH.forEach(br => d3.range(5).forEach(() =>
@@ -250,7 +299,12 @@ function frame(ms) {
     burst.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 1.6; }); burst = burst.filter(p => p.life > 0);
 
     const dots = [
-      ...sparks.map(s => ({...bez(ps[s.i], s.t), r: 3.5, c: s.s > 0 ? C.plus : C.minus, o: 1})),
+      ...sparks.map(s => {
+        const xi = s.i === 9 ? 1 : x[s.i], wi = getW(s.i);
+        if (s.t < SYN_T) return {...bez(ps[s.i], s.t), r: 3, c: signCol(xi), o: 0.9};
+        if (!wi) return {...bez(ps[s.i], s.t), r: 3 + (s.t - SYN_T) * 60, c: signCol(xi), o: 1 - (s.t - SYN_T) / 0.1};
+        return {...bez(ps[s.i], s.t), r: 2.5 + Math.abs(wi) * 1.1, c: signCol(wi * xi), o: 1};
+      }),
       ...pulses.map(p => ({...bez(ax, p.t), r: 6, c: C.glow, o: 1})),
       ...burst.map(p => ({x: p.x, y: p.y, r: 2.5, c: C.glow, o: p.life})),
     ];
@@ -269,6 +323,7 @@ function frame(ms) {
 function reset() { board = [...START.board]; w = [...START.w]; b = START.b; update(); }
 document.getElementById('swap').onclick = () => { board = board.map(c => ({X: 'O', O: 'X', '': ''})[c]); update(); };
 document.getElementById('reset').onclick = reset;
+document.getElementById('tidy').onclick = tidy;
 reset();
 frame(0);
 d3.timer(frame);
