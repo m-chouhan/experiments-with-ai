@@ -128,7 +128,7 @@ $$
 y_j = \sigma\left(\sum_{k=1}^{27} w_{j,k}\, x_k + b_j\right)
 $$
 
-All nine at once is easier to write as a matrix. One row of $W$ is one neuron:
+All nine at once is easier to write as a matrix. One row of *W* is one neuron:
 
 $$
 \underbrace{\begin{bmatrix} y_1 \\ y_2 \\ \vdots \\ y_9 \end{bmatrix}}_{y \; (9 \times 1)}
@@ -145,7 +145,7 @@ w_{9,1} & w_{9,2} & \cdots & w_{9,27}
 \right)
 $$
 
-Or, in short: $y = \sigma(Wx + b)$. Here $x$ is the 27 switches and $y$ is the 9 cell scores.
+Or, in short: **y = σ(Wx + b)**. Here *x* is the 27 switches and *y* is the 9 cell scores.
 
 Training is the loop from the recap, unchanged: guess, compare with the target, nudge, repeat.
 
@@ -256,13 +256,13 @@ Fun fact: your brain does something similar. In 1959, Hubel and Wiesel found tha
 
 Everything else stays the same: the 27 switches, the target, picking the brightest cell, the grading. Only the wiring changes. It's 27 × 18 + 18 weights and biases into the hidden layer, and 18 × 9 + 9 out of it, so **675** numbers now.
 
-In maths, it's the same $y = \sigma(Wx + b)$ from before, just done twice:
+In maths, it's the same **y = σ(Wx + b)** from before, just done twice:
 
 $$
 h = \sigma(W_1 x + b_1) \qquad y = \sigma(W_2 h + b_2)
 $$
 
-$W_1$ is $18 \times 27$: one row per hidden neuron, looking at the 27 switches. $W_2$ is $9 \times 18$: one row per cell, looking at the 18 hidden neurons $h$ instead of the board.
+*W₁* is 18 × 27: one row per hidden neuron, looking at the 27 switches. *W₂* is 9 × 18: one row per cell, looking at the 18 hidden neurons *h* instead of the board.
 
 Now let's train it, with the same loop from the recap. Step 3: *compare the output with the output that is known to be correct*.
 
