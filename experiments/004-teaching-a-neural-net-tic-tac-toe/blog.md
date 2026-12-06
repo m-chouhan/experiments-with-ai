@@ -227,7 +227,47 @@ Every switch gets one fixed weight, no matter what else is on the board. Look at
 
 So what if it just cranks that weight up? Then it panics every time X has a single, harmless piece in the centre. Across thousands of boards, the network settles on a weak compromise somewhere in between.
 
-In tic-tac-toe, a threat isn't one X. It's **two X's in a line with the third spot open**. A single layer can only add up separate clues. It has no way to say "these two, *together*".
+In tic-tac-toe, a threat isn't one X. It's **two X's in a line with the third spot open**. A single layer can only add up separate clues. It has no way to say "if these two X on board[4] && board[7], then fire *neuron[1], because that's a threat*".
+
+Still feels a bit hand-wavy? It did to me too. So let's make it concrete. Stay with the top-middle neuron. Top-middle sits on two lines: the middle column and the top row. Here are four boards, each with two X's, and the O on the same cell on all of them:
+
+```
+1. block!      2. block!      3. harmless    4. harmless
+. ? .          X ? X          X ? .          . ? X
+. X .          . . .          . X .          . . .
+O X .          O . .          O . .          O X .
+```
+
+In 1 and 2, X has two in a line through top-middle. You'd block there without thinking. In 3 and 4, top-middle has nothing to do with it. (In 3, the threat is bottom-right.) So the top-middle neuron should fire on 1 and 2, and stay quiet on 3 and 4.
+
+Now remember, the neuron's score is just a sum: the bias, plus the weight of every switch that's on. So let's look at which X's are on the board:
+
+- Boards 1 + 2 together: an X on the centre, bottom-middle, top-left and top-right. Each one once.
+- Boards 3 + 4 together: an X on the top-left, centre, top-right and bottom-middle. Each one once. **The same four!**
+
+So whatever the weights are:
+
+```
+score(1) + score(2) = score(3) + score(4)
+```
+
+Always. It's like a seesaw that can never tip. Push the "block!" boards up, and the "harmless" boards come up with them. The neuron can't fire on both 1 and 2 without also firing on 3 or 4.
+
+I checked it on our trained network. Top-middle scores, before the squash:
+
+```
+board 1   −2.77        board 3   −2.82
+board 2   −3.27        board 4   −3.22
+1 + 2  =  −6.04        3 + 4  =  −6.04
+```
+
+To the decimal. :ooohhh: And look at boards 1 and 3: the one where it *must* block, and the harmless one, score almost the same. It literally can't tell them apart. So it stays quiet on all four, and on board 1 it plays bottom-right instead. Sound familiar?
+
+Try it yourself: drag the weights and try to get all four boards right (`visuals/seesaw.html`).
+
+![The seesaw: turning up "X on centre" makes board 1 fire, but board 3 fires too](visuals/media/seesaw.gif)
+
+You'll get stuck at 3 out of 4. Hit "Let it try" and a little search does the same thing: it ends up with every board sitting on the fence, near 0. That's the weak compromise from before.
 
 Remember the straight cut from Part 02? One neuron can only make one straight cut. Tic-tac-toe needs more than that.
 
@@ -298,7 +338,7 @@ Seventeen years. We'll do it in an afternoon, in about 40 lines of numpy. Not be
 
 First, the answer to our question has a name: **backpropagation**. The rough idea: start at the output, where we *do* know the miss, and pass the blame backwards. Each hidden neuron gets a share, depending on how much it pushed towards the wrong answer.
 
-Honestly, I'm not fully comfortable with the details yet. The good news is that we don't need them to build. In our code it's one line: `network.backprop` works out "which way, and how much" for every weight, and `network.nudge` is the same nudge as before. If you want to go deeper right now, [3Blue1Brown's videos](https://www.3blue1brown.com/topics/neural-networks) (chapters 3 and 4), [Nielsen's chapter 2](http://neuralnetworksanddeeplearning.com/chap2.html) and [Karpathy's micrograd video](https://www.youtube.com/watch?v=VMj-3S1tku0) are great. I'll come back to it in a later post.
+Honestly, I'm not fully comfortable with the details yet. The good news is that we don't need them to build. In our code it's one line: `network.backprop` works out "which way, and how much" for every weight, and `network.nudge` is the same nudge as before. If you want to go deeper right now, [3Blue1Brown's videos](https://www.3blue1brown.com/topics/neural-networks) (chapters 3 and 4), and [Karpathy's micrograd video](https://www.youtube.com/watch?v=VMj-3S1tku0) are great. I'll come back to it in a later post.
 
 So, did it work? `uv run train.py`:
 
