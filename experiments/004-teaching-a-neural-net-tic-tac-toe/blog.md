@@ -8,9 +8,8 @@ X X .
 . . .
 ```
 
-You answered before you finished reading this sentence, right? :P Now the real question: **how** do you know? You just see two in a row, and you already know the answer.
-
-So how do we let a machine learn that? How do we teach it patterns like these?
+You answered before you finished reading this sentence, right? :P Now the real question: **how** do you know? You just see two in a row, and you already know the answer.  
+Deeper question here is how do we let a machine learn that? How do we teach it patterns like these?
 
 In [the last post](https://mchouhan.co.in/blogs/lets-build-gpt-from-scratch-02/), we taught a single neuron to tell even numbers from odd ones. Today we go a bit further: we want to teach a machine a more complex set of patterns. How do we do that? That's what we'll figure out today.
 
@@ -31,11 +30,11 @@ Stated ever so slightly more formally, the algorithm is as follows:
 > 3. Compare the output with the output that is known to be correct for the example, and nudge every weight in the direction that makes the error smaller: a big nudge if the output was far off, a small one if it was close.
 > 4. Go to the next example in the training set and repeat steps 2–4 until the error stops shrinking.
 
-Today: neurons that feed *other* neurons. By the end of this post you'll play tic-tac-toe against one. And maybe lose. hehe
+What we will do today: neurons that feed *other* neurons. By the end of this post you'll play tic-tac-toe against one. And maybe lose. hehe
 
 ---
 
-## Nine neurons. What could go wrong?
+## Attempt #1 : Nine neurons. What could go wrong?
 
 So, if you had to teach a neural net tic-tac-toe, where would you start?
 
@@ -93,7 +92,7 @@ Three little boards, stacked. That's all the network ever sees. This trick is ca
 
 Step 3 of our loop says *compare with the output that is known to be correct*. So who tells us the correct move?
 
-For tic-tac-toe, we can simply work it out. We can have a perfect player called **minimax** that plays every possible game to the end and tells us which moves are the best. We ask it about every position where someone has to move. There are **4,520** of them. ([Read more about minimax here](https://en.wikipedia.org/wiki/Minimax).) For now, what's important is that there's a *deterministic* algorithm which gives us the optimal play for every board state. We're lucky. Most problems in the real world don't have a "perfect player", and so people spend a lot of time labeling datasets by hand.
+For tic-tac-toe, we can simply work it out. We can have a perfect player called **minimax** that plays every possible game to the end and tells us which moves are the best. We ask it about every position where someone has to move. There are **4,520** of them. ([https://www.youtube.com/watch?v=Xly7lpTQELI&t=55s](https://www.youtube.com/watch?v=Xly7lpTQELI&t=55s)) For now, what's important is that there's a *deterministic* algorithm which gives us the optimal play for every board state. We're lucky. Most problems in the real world don't have a "perfect player", and so people spend a lot of time labeling datasets by hand.
 
 > 📝 TODO: add a good YouTube link or blog ref, from a reliable source, on the current state of data labeling.
 
@@ -223,13 +222,13 @@ Our nine neurons give top-middle **0.10** and bottom-right **0.16**. So it plays
 
 ### Why?
 
-Every switch gets one fixed weight, no matter what else is on the board. Look at the top-middle neuron. "X in the centre" pushes it up a bit. "X at the bottom-middle" pushes it up a bit. But it's the two *together* that mean "block now!", and a single neuron has no way to say *together*. It can only add things up. An X in the centre pushes top-middle up by the same amount whether there's an X below it or not.
+Every switch gets one fixed weight, no matter what else is on the board. Look at the top-middle neuron. "X in the centre" pushes it up a bit. "X at the bottom-middle" pushes it up a bit. But it's the two *together* that mean "block now!". An X in the centre pushes top-middle up by the same amount whether there's an X below it or not.
 
 So what if it just cranks that weight up? Then it panics every time X has a single, harmless piece in the centre. Across thousands of boards, the network settles on a weak compromise somewhere in between.
 
-In tic-tac-toe, a threat isn't one X. It's **two X's in a line with the third spot open**. A single layer can only add up separate clues. It has no way to say "if these two X on board[4] && board[7], then fire *neuron[1], because that's a threat*".
+In tic-tac-toe, a threat isn't one X. It's **two X's in a line with the third spot open**. A single layer can only add up separate clues. It has no way to say "if there's an X on board[4] && board[7], then fire *neuron[1], because that's a threat*".
 
-Still feels a bit hand-wavy? It did to me too. So let's make it concrete. Stay with the top-middle neuron. Top-middle sits on two lines: the middle column and the top row. Here are four boards, each with two X's, and the O on the same cell on all of them:
+Still feels a bit hand-wavy? It did to me too. So let's make it concrete. Top-middle sits on two lines: the middle column and the top row. Here are four boards, each with two X's, and the O on the same cell on all of them:
 
 ```
 1. block!      2. block!      3. harmless    4. harmless
@@ -240,36 +239,24 @@ O X .          O . .          O . .          O X .
 
 In 1 and 2, X has two in a line through top-middle. You'd block there without thinking. In 3 and 4, top-middle has nothing to do with it. (In 3, the threat is bottom-right.) So the top-middle neuron should fire on 1 and 2, and stay quiet on 3 and 4.
 
-Now remember, the neuron's score is just a sum: the bias, plus the weight of every switch that's on. So let's look at which X's are on the board:
-
-- Boards 1 + 2 together: an X on the centre, bottom-middle, top-left and top-right. Each one once.
-- Boards 3 + 4 together: an X on the top-left, centre, top-right and bottom-middle. Each one once. **The same four!**
-
-So whatever the weights are:
+Now remember, the neuron just adds things up: the bias, plus a fixed number for every X it sees. Call them c (centre), m (bottom-middle), l (top-left) and r (top-right). Then our four boards are just four sums, and four wishes:
 
 ```
-score(1) + score(2) = score(3) + score(4)
+board 1   b + c + m   > 0    fire!
+board 2   b + l + r   > 0    fire!
+board 3   b + l + c   < 0    stay quiet
+board 4   b + r + m   < 0    stay quiet
 ```
 
-Always. It's like a seesaw that can never tip. Push the "block!" boards up, and the "harmless" boards come up with them. The neuron can't fire on both 1 and 2 without also firing on 3 or 4.
-
-I checked it on our trained network. Top-middle scores, before the squash:
-
-```
-board 1   −2.77        board 3   −2.82
-board 2   −3.27        board 4   −3.22
-1 + 2  =  −6.04        3 + 4  =  −6.04
-```
-
-To the decimal. :ooohhh: And look at boards 1 and 3: the one where it *must* block, and the harmless one, score almost the same. It literally can't tell them apart. So it stays quiet on all four, and on board 1 it plays bottom-right instead. Sound familiar?
-
-Try it yourself: drag the weights and try to get all four boards right (`visuals/seesaw.html`).
+Can we pick numbers that make all four come true? Try it yourself: drag the weights and try to get all four boards right (`visuals/seesaw.html`).
 
 ![The seesaw: turning up "X on centre" makes board 1 fire, but board 3 fires too](visuals/media/seesaw.gif)
 
 You'll get stuck at 3 out of 4. Hit "Let it try" and a little search does the same thing: it ends up with every board sitting on the fence, near 0. That's the weak compromise from before.
 
-Remember the straight cut from Part 02? One neuron can only make one straight cut. Tic-tac-toe needs more than that.
+And no, it's not that we're bad at picking numbers. Let's say your friend says: "Alice + Bob together weigh more than 100 kg, and Carol + Dan together weigh more than 100 kg." Then they say: "Alice + Carol weigh less than 100 kg, and Bob + Dan weigh less than 100 kg." You don't need a scale to know they're lying: the same four people would total over 200 kg one way and under 200 kg the other. Adding up the pairs is how you catch the lie.
+
+Our four wishes are exactly that lie. c, m, l and r are Alice, Bob, Carol and Dan: boards 1 + 2 and boards 3 + 4 are the same four numbers, just paired differently. So if boards 1 and 2 fire, board 3 or 4 fires too. Always. (We're not feeding two boards in at once, by the way. Adding them up is just how *we* catch the lie.)
 
 Want to see it yourself? `uv run train_single_layer.py`
 
@@ -279,7 +266,7 @@ What we need is something that notices "these two, *together*". Our neurons only
 
 ---
 
-## Stack them
+## Attempt #2 : Stack them
 
 Here's the idea: put a layer of neurons in between. Say, 18 of them. Each one looks at the 27 switches, just like before. Then our 9 cell neurons look at *those 18* instead of the board.
 
@@ -320,13 +307,13 @@ If that question feels hard, you're in good company. 👇
 
 Stacking neurons wasn't a new idea, even in the 1960s. Everyone knew layers would be more powerful. The problem was exactly our question: once you have layers, which weights do you nudge? Who gets the blame for a wrong answer?
 
-In 1961, [Marvin Minsky](https://en.wikipedia.org/wiki/Marvin_Minsky) gave it a name: the *credit assignment problem*. In 1969, he and Seymour Papert wrote a book called *Perceptrons* showing that a single layer of neurons can't learn even very simple patterns. You need layers, and nobody knew how to train layers. Funding dried up. People call what came next the first **AI winter**. ❄️
+In 1961, [Marvin Minsky](https://en.wikipedia.org/wiki/Marvin_Minsky), one of the founding fathers of AI (at MIT), gave this problem a name: the *credit assignment problem*. In 1969, he and a colleague wrote a book called *Perceptrons*, showing that a single layer of neurons can't learn even some very simple patterns. Exactly what we just saw with our nine neurons! You need layers, and nobody knew how to train layers. Coming from Minsky, that was enough. Funding dried up. People call what came next the first **AI winter**. ❄️
 
-Then, in 1974, a PhD student named [Paul Werbos](https://en.wikipedia.org/wiki/Paul_Werbos) worked it out. Fun fact: he was partly inspired by *Freud*, of all people. He went to MIT to show Minsky himself:
+Then, in 1974, a PhD student at Harvard named [Paul Werbos](https://en.wikipedia.org/wiki/Paul_Werbos) worked it out. He went to MIT to show Minsky himself. In his words ("MLPs" = stacked layers of neurons, like ours):
 
 > "I proposed that we do a joint paper showing that MLPs can in fact overcome the earlier problems … But Minsky was not interested. In fact, no one at MIT or Harvard or any place I could find was interested at the time."
 
-So the answer sat in a thesis for twelve years. :/ It took until **1986**, when Rumelhart, Hinton and Williams wrote it up clearly, for the world to finally listen. Neural nets were back.
+So the answer sat in a PhD thesis for twelve years. :/ It took until **1986**, when three researchers (David Rumelhart, Geoffrey Hinton and Ronald Williams) wrote it up clearly, for the world to finally listen. Neural nets were back. (Hinton went on to win a Nobel Prize in 2024 for this line of work.)
 
 Seventeen years. We'll do it in an afternoon, in about 40 lines of numpy. Not because we're smarter, hehe, but because they already did the hard part. :P
 
