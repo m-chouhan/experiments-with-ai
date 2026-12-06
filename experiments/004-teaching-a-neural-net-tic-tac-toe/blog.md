@@ -1,7 +1,5 @@
 # Let's Build GPT From Scratch (Part 03): I Made a Neural Net Play Tic-Tac-Toe. Here's What I Learned.
 
-
-
 ---
 
 ```
@@ -15,8 +13,6 @@ You answered before you finished reading this sentence, right? :P Now the real q
 So how do we let a machine learn that? How do we teach it patterns like these?
 
 In [the last post](https://mchouhan.co.in/blogs/lets-build-gpt-from-scratch-02/), we taught a single neuron to tell even numbers from odd ones. Today we go a bit further: we want to teach a machine a more complex set of patterns. How do we do that? That's what we'll figure out today.
-
-
 
 ---
 
@@ -68,7 +64,16 @@ First idea: X = 1, O = −1, empty = 0. Nine cells, nine numbers. Neat, right? T
 There are two problems:
 
 - **Empty is 0, and anything times 0 is 0.** Whatever weight a neuron gives an empty cell, it adds nothing. So a neuron can never say "this cell being empty matters". In tic-tac-toe, *empty* is the whole question!
-- **Is X good or bad?** It depends on whose turn it is. The same board needs opposite answers for X and for O.
+- **Is X good or bad?** It depends on whose turn it is. X = +1, O = −1 means that for the same pattern, we end up nudging the numbers in opposite directions. For example:
+
+```
+X X .          O O .
+. . .          . . .
+. . .          . . .
+O to move      X to move
+```
+
+For both of these boards, our neural net should push up the firing for the top-right cell (neuron 2). But by representing the symbols as +1/−1, we lose that: the two boards look like opposites, when they're really the same situation.
 
 So instead, each cell gets three switches: is it *mine*? Is it *theirs*? Is it *empty*? Exactly one of them is on. "Mine" always means the player whose turn it is. That way the network never needs to know X from O. It just learns to play *its* side.
 
@@ -84,13 +89,15 @@ X X .          0 0 0       1 1 0         0 0 1
 
 Three little boards, stacked. That's all the network ever sees. This trick is called **one-hot encoding**: a row of switches where exactly one is "hot". (In the code: `switches_for` in `game.py`.)
 
-### What's the right answer?
+### How do we figure out the right (optimal) answer?
 
 Step 3 of our loop says *compare with the output that is known to be correct*. So who tells us the correct move?
 
-For tic-tac-toe, we can simply work it out. A perfect player called **minimax** plays every possible game to the end and tells us which moves are the best. We ask it about every position where someone has to move. There are **4,520** of them.
+For tic-tac-toe, we can simply work it out. We can have a perfect player called **minimax** that plays every possible game to the end and tells us which moves are the best. We ask it about every position where someone has to move. There are **4,520** of them. ([Read more about minimax here](https://en.wikipedia.org/wiki/Minimax).) For now, what's important is that there's a *deterministic* algorithm which gives us the optimal play for every board state. We're lucky. Most problems in the real world don't have a "perfect player", and so people spend a lot of time labeling datasets by hand.
 
-For each position, the right answer (the *target*) is 9 numbers: 1 on the best move and 0 everywhere else. If two moves are equally good, they share it: 0.5 each. For our board:
+> 📝 TODO: add a good YouTube link or blog ref, from a reliable source, on the current state of data labeling.
+
+For each position, the right answer (the *target*) is 9 numbers: 1 on the best move and 0 everywhere else. If n moves are equally good, we split the reward, i.e. 1/n each. For our board, this is how it would look:
 
 ```
 target
@@ -115,17 +122,71 @@ empty   ●●●●●●●●●  ─┘
 
 27 × 9 weights + 9 biases = **252 numbers**. That's the whole brain.
 
+More formally, a neuron j, is the same neuron from last post, with 27 inputs:
+
+$$
+y_j = \sigma\left(\sum_{k=1}^{27} w_{j,k}\, x_k + b_j\right)
+$$
+
+All nine at once is easier to write as a matrix. One row of $W$ is one neuron:
+
+$$
+\underbrace{\begin{bmatrix} y_1 \\ y_2 \\ \vdots \\ y_9 \end{bmatrix}}_{y \; (9 \times 1)}
+= \sigma \left(
+\underbrace{\begin{bmatrix}
+w_{1,1} & w_{1,2} & \cdots & w_{1,27} \\
+w_{2,1} & w_{2,2} & \cdots & w_{2,27} \\
+\vdots  & \vdots  & \ddots & \vdots   \\
+w_{9,1} & w_{9,2} & \cdots & w_{9,27}
+\end{bmatrix}}_{W \; (9 \times 27)}
+\underbrace{\begin{bmatrix} x_1 \\ x_2 \\ \vdots \\ x_{27} \end{bmatrix}}_{x \; (27 \times 1)}
++
+\underbrace{\begin{bmatrix} b_1 \\ b_2 \\ \vdots \\ b_9 \end{bmatrix}}_{b \; (9 \times 1)}
+\right)
+$$
+
+Or, in short: $y = \sigma(Wx + b)$. Here $x$ is the 27 switches and $y$ is the 9 cell scores.
+
 Training is the loop from the recap, unchanged: guess, compare with the target, nudge, repeat.
 
 ### Pick a move
 
 Feed in a board, and out come 9 numbers. Skip the cells that are already taken, and play the brightest of the rest.
 
+> 🖼️ TODO: GIFs, or an actual playable game component.
+
 ### Grade it
 
-We hold back 20% of the positions and never train on them: 3,616 to learn from, 904 to test on. A move counts as right if it's one of minimax's best moves.
+Like last time, we intentionally hold back 20% of the positions and never train the net on them: 3,616 to learn from, 904 to test on. That way we can grade it! A move counts as right if it's one of minimax's best moves.
 
-But first, what's a good score? A player who just picks a random empty cell is right **58.3%** of the time. That's higher than you'd think, because in lots of positions many moves are equally good. So that's the number to beat.
+Here's the grading, straight from the code (`evaluate` in `network.py`):
+
+```python
+def evaluate(self, examples):
+    """Average loss ½ Σ (output - target)², and how often its move
+    is one of the oracle's best moves."""
+    total_loss = correct = 0
+    for example in examples:
+        output = self.feedforward(example.inputs)
+        total_loss += 0.5 * np.sum((output - example.target) ** 2)
+        move = max(empty_cells(example.board), key=lambda cell: output[cell])
+        correct += move in example.best_moves
+    return total_loss / len(examples), correct / len(examples)
+```
+
+See that `0.5 * np.sum((output - example.target) ** 2)` line? It measures how far off the 9 numbers are from the target. The math behind it goes back centuries. In simple terms, this is known as the **loss function**.
+
+> 🐇 **Rabbit hole** (quoting from [Loss Functions and Their Origins](https://medium.com/data-science-collective/loss-functions-and-their-origins-5d4258bce317))
+>
+> In 1801, astronomer Giuseppe Piazzi discovered a planet-like object, which we know today as Ceres. This celestial body was observed for 40 days, with astronomers recording its position as frequently and accurately as possible. On the 41st day, Ceres disappeared behind the Sun, making it impossible to track its position. How would the astronomers find Ceres again? That question would soon be answered by the 24-year-old Carl Friedrich Gauss.
+>
+> He assumed that the errors in the collected data could be described by a Gaussian, and found out that the path that minimizes the **Mean Squared Error (MSE)** of all the datapoints would be Ceres' most likely path.
+
+Back to the blog...
+
+But first, what's a good score? And where should our baseline sit? The simplest idea is to grade it against a player who rolls a dice: pick any empty cell at random. (`random_player_accuracy` in `train.py`.)
+
+Turns out a player who just picks a random empty cell is right **58.3%** of the time. That was a bit higher than I anticipated. Why? Because lots of positions have more than one best move (almost half of them, I checked), so a random pick lands on one of them more often than you'd think. Anyway, this becomes the number we need to beat.
 
 ### So, how did it do?
 
@@ -141,7 +202,7 @@ epoch 50  68.0%   65.2%
 
 About **68%**. Random gets 58%. :/
 
-It's better than random, so it did learn *something*. That surprised me, honestly. But two things bugged me:
+It's better than random, so it did learn *something*. But two things bugged me:
 
 - **The training score is just as bad.** It can't even get the positions it has *seen* right. It isn't memorising. It's stuck.
 - **It got there after one pass.** Epoch 1: 67.5%. Then it wobbles around for 49 more epochs, and more training buys nothing.
@@ -163,6 +224,10 @@ Our nine neurons give top-middle **0.10** and bottom-right **0.16**. So it plays
 ### Why?
 
 Every switch gets one fixed weight, no matter what else is on the board. Look at the top-middle neuron. "X in the centre" pushes it up a bit. "X at the bottom-middle" pushes it up a bit. But it's the two *together* that mean "block now!", and a single neuron has no way to say *together*. It can only add things up. An X in the centre pushes top-middle up by the same amount whether there's an X below it or not.
+
+So what if it just cranks that weight up? Then it panics every time X has a single, harmless piece in the centre. Across thousands of boards, the network settles on a weak compromise somewhere in between.
+
+In tic-tac-toe, a threat isn't one X. It's **two X's in a line with the third spot open**. A single layer can only add up separate clues. It has no way to say "these two, *together*".
 
 Remember the straight cut from Part 02? One neuron can only make one straight cut. Tic-tac-toe needs more than that.
 
@@ -190,6 +255,14 @@ Now one of the middle neurons could learn to light up for "two X's in the middle
 Fun fact: your brain does something similar. In 1959, Hubel and Wiesel found that cells in the visual cortex come in layers: some fire for simple edges, and the ones after them combine edges into shapes.
 
 Everything else stays the same: the 27 switches, the target, picking the brightest cell, the grading. Only the wiring changes. It's 27 × 18 + 18 weights and biases into the hidden layer, and 18 × 9 + 9 out of it, so **675** numbers now.
+
+In maths, it's the same $y = \sigma(Wx + b)$ from before, just done twice:
+
+$$
+h = \sigma(W_1 x + b_1) \qquad y = \sigma(W_2 h + b_2)
+$$
+
+$W_1$ is $18 \times 27$: one row per hidden neuron, looking at the 27 switches. $W_2$ is $9 \times 18$: one row per cell, looking at the 18 hidden neurons $h$ instead of the board.
 
 Now let's train it, with the same loop from the recap. Step 3: *compare the output with the output that is known to be correct*.
 
