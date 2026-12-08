@@ -306,7 +306,7 @@ You'll get stuck at 3 out of 4. Hit "Let it try" and a little search does the sa
 
 And no, it's not that we're bad at picking numbers. Let's say your friend says: "Alice + Bob together weigh more than 100 kg, and Carol + Dan together weigh more than 100 kg." Then they say: "Alice + Carol weigh less than 100 kg, and Bob + Dan weigh less than 100 kg." You don't need a scale to know they're lying: the same four people would total over 200 kg one way and under 200 kg the other. Adding up the pairs is how you catch the lie.
 
-Our four wishes are exactly that lie. c, m, l and r are Alice, Bob, Carol and Dan: boards 1 + 2 and boards 3 + 4 are the same four numbers, just paired differently. So if boards 1 and 2 fire, board 3 or 4 fires too. Always. (We're not feeding two boards in at once, by the way. Adding them up is just how *we* catch the lie.)
+Our four wishes are exactly that lie. c, m, l and r are Alice, Bob, Carol and Dan: boards 1 + 2 and boards 3 + 4 are the same four numbers, just paired differently. So if boards 1 and 2 fire, board 3 or 4 fires too. 
 
 Want to see it yourself? `uv run train_single_layer.py`
 
@@ -329,7 +329,7 @@ Now one of the middle neurons could learn to light up for "two X's in the middle
 
 > 🖼️ TODO: the network diagram from the artifact.
 
-Fun fact: your brain does something similar. In 1959, Hubel and Wiesel found that cells in the visual cortex come in layers: some fire for simple edges, and the ones after them combine edges into shapes.
+Fun fact: your brain does something similar. In 1959, [Hubel and Wiesel](https://www.nobelprize.org/prizes/medicine/1981/summary/) found that cells in the visual cortex come in layers: some fire for simple edges, and the ones after them combine edges into shapes. They were awarded Noble Price later for their discoveries.
 
 Everything else stays the same: the 27 switches, the target, picking the brightest cell, the grading. Only the wiring changes. It's 27 × 18 + 18 weights and biases into the hidden layer, and 18 × 9 + 9 out of it, so **675** numbers now.
 
@@ -355,7 +355,7 @@ If that question feels hard, you're in good company. 👇
 
 *Feel free to skip this. Nothing later depends on it. But I couldn't stop reading about it.*
 
-Stacking neurons wasn't a new idea, even in the 1960s. Everyone knew layers would be more powerful. The problem was exactly our question: once you have layers, which weights do you nudge? Who gets the blame for a wrong answer?
+Stacking neurons wasn't a new idea, even in the 1960s. Everyone knew layers of neuron would be more powerful than a single neuron. The problem was exactly our question: once you have layers, which weights do you nudge? Who gets the blame for a wrong answer?
 
 In 1961, [Marvin Minsky](https://en.wikipedia.org/wiki/Marvin_Minsky), one of the founding fathers of AI (at MIT), gave this problem a name: the *credit assignment problem*. In 1969, he and a colleague wrote a book called *Perceptrons*, showing that a single layer of neurons can't learn even some very simple patterns. Exactly what we just saw with our nine neurons! You need layers, and nobody knew how to train layers. Coming from Minsky, that was enough. Funding dried up. People call what came next the first **AI winter**. ❄️
 
