@@ -12,7 +12,7 @@ X & X & \phantom{X} \\ \hline
 $$
 
 You answered before you finished reading this sentence, right? Now the real question: **how** do you know? You just see two in a row, and you already know the answer.  
-  
+
 In [the last post](https://mchouhan.co.in/blogs/lets-build-gpt-from-scratch-02/), we taught a single neuron to tell even numbers from odd ones. So how do we teach a machine patterns like these?
 
 ---
@@ -114,9 +114,12 @@ Three little boards, stacked. That's all the network ever sees. This trick is ca
 
 Step 3 of our loop says *compare with the output that is known to be correct*. So who tells us the correct move?
 
-For tic-tac-toe, we can simply work it out. We can have a perfect player called **minimax** that plays every possible game to the end and tells us which moves are the best. We ask it about every position where someone has to move. There are **4,520** of them. ([https://www.youtube.com/watch?v=Xly7lpTQELI&t=55s](https://www.youtube.com/watch?v=Xly7lpTQELI&t=55s)) For now, what's important is that there's a *deterministic* algorithm which gives us the optimal play for every board state. We're lucky. Most problems in the real world don't have a "perfect player", and so people spend a lot of time labeling datasets by hand.
+For tic-tac-toe, we can simply work it out. We can have a perfect player that plays every possible game to the end and tells us which moves are the best. We ask it about every position where someone has to move.  
+This is known as the **minimax** algorithm. [Watch this video for more details](https://www.youtube.com/watch?v=Xly7lpTQELI&t=55s).
 
-> 📝 TODO: add a good YouTube link or blog ref, from a reliable source, on the current state of data labeling.
+For now, what's important is that there's a *deterministic* algorithm which gives us the optimal play for every board state. We're lucky. Most problems in the real world don't have a "perfect player", and so people spend a lot of time labeling datasets by hand.
+
+For a look inside that industry, read [AI Is a Lot of Work](https://www.theverge.com/features/23764584/ai-artificial-intelligence-data-notation-labor-scale-surge-remotasks-openai-chatbots).
 
 For each position, the right answer (the *target*) is 9 numbers: 1 on the best move and 0 everywhere else. If n moves are equally good, we split the reward, i.e. 1/n each. For our board, this is how it would look:
 
@@ -176,7 +179,7 @@ Feed in a board, and out come 9 numbers. Skip the cells that are already taken, 
 
 ### Grade it
 
-Like last time, we intentionally hold back 20% of the positions and never train the net on them: 3,616 to learn from, 904 to test on. That way we can grade it! A move counts as right if it's one of minimax's best moves.
+Like last time, we intentionally hold back 20% of the positions and never train the net on them. Of the 4,520 positions, we keep 3,616 to learn from and 904 to test on. That way we can grade it! A move counts as right if it's one of minimax's best moves.
 
 Here's the grading, straight from the code (`evaluate` in `network.py`):
 
@@ -195,7 +198,7 @@ def evaluate(self, examples):
 
 See that `0.5 * np.sum((output - example.target) ** 2)` line? It measures how far off the 9 numbers are from the target. The math behind it goes back centuries. In simple terms, this is known as the **loss function**.
 
-> 🐇 **Rabbit hole** (quoting from [Loss Functions and Their Origins](https://medium.com/data-science-collective/loss-functions-and-their-origins-5d4258bce317))
+> X **Reverie** (quoting from [Loss Functions and Their Origins](https://medium.com/data-science-collective/loss-functions-and-their-origins-5d4258bce317))
 >
 > In 1801, astronomer Giuseppe Piazzi discovered a planet-like object, which we know today as Ceres. This celestial body was observed for 40 days, with astronomers recording its position as frequently and accurately as possible. On the 41st day, Ceres disappeared behind the Sun, making it impossible to track its position. How would the astronomers find Ceres again? That question would soon be answered by the 24-year-old Carl Friedrich Gauss.
 >
