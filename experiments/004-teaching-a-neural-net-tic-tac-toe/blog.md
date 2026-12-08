@@ -2,16 +2,18 @@
 
 ---
 
-```
-X X .
-. O .     You're O. Where do you play?
-. . .
-```
+$$
+\begin{array}{c|c|c}
+X & X & \phantom{X} \\ \hline
+\phantom{X} & O & \phantom{X} \\ \hline
+\phantom{X} & \phantom{X} & \phantom{X}
+\end{array}
+\qquad \text{You're O. Where do you play?}
+$$
 
-You answered before you finished reading this sentence, right? :P Now the real question: **how** do you know? You just see two in a row, and you already know the answer.  
-Deeper question here is how do we let a machine learn that? How do we teach it patterns like these?
-
-In [the last post](https://mchouhan.co.in/blogs/lets-build-gpt-from-scratch-02/), we taught a single neuron to tell even numbers from odd ones. Today we go a bit further: we want to teach a machine a more complex set of patterns. How do we do that? That's what we'll figure out today.
+You answered before you finished reading this sentence, right? Now the real question: **how** do you know? You just see two in a row, and you already know the answer.  
+  
+In [the last post](https://mchouhan.co.in/blogs/lets-build-gpt-from-scratch-02/), we taught a single neuron to tell even numbers from odd ones. So how do we teach a machine patterns like these?
 
 ---
 
@@ -30,7 +32,7 @@ Stated ever so slightly more formally, the algorithm is as follows:
 > 3. Compare the output with the output that is known to be correct for the example, and nudge every weight in the direction that makes the error smaller: a big nudge if the output was far off, a small one if it was close.
 > 4. Go to the next example in the training set and repeat steps 2–4 until the error stops shrinking.
 
-What we will do today: neurons that feed *other* neurons. By the end of this post you'll play tic-tac-toe against one. And maybe lose. hehe
+What we will do today: neurons that feed off *other* neurons. By the end of this post you'll play tic-tac-toe against one. And maybe lose. hehe
 
 ---
 
@@ -62,29 +64,49 @@ First idea: X = 1, O = −1, empty = 0. Nine cells, nine numbers. Neat, right? T
 
 There are two problems:
 
-- **Empty is 0, and anything times 0 is 0.** Whatever weight a neuron gives an empty cell, it adds nothing. So a neuron can never say "this cell being empty matters". In tic-tac-toe, *empty* is the whole question!
+- **Empty is 0, and anything times 0 is 0.** Whatever weight a neuron gives an empty cell, it adds nothing. So a neuron can never say "this cell being empty here matters". In tic-tac-toe, empty cells are as important as filled ones!
 - **Is X good or bad?** It depends on whose turn it is. X = +1, O = −1 means that for the same pattern, we end up nudging the numbers in opposite directions. For example:
 
-```
-X X .          O O .
-. . .          . . .
-. . .          . . .
-O to move      X to move
-```
+$$
+\begin{array}{cc}
+\begin{array}{c|c|c}
+X & X & \phantom{X} \\ \hline
+  & O &   \\ \hline
+  &   &
+\end{array}
+\qquad & \qquad
+\begin{array}{c|c|c}
+O & O & \phantom{O} \\ \hline
+  & X &   \\ \hline
+  &   &
+\end{array}
+\\[2.5em]
+\text{O to move} \qquad & \qquad \text{X to move}
+\end{array}
+$$
 
 For both of these boards, our neural net should push up the firing for the top-right cell (neuron 2). But by representing the symbols as +1/−1, we lose that: the two boards look like opposites, when they're really the same situation.
 
-So instead, each cell gets three switches: is it *mine*? Is it *theirs*? Is it *empty*? Exactly one of them is on. "Mine" always means the player whose turn it is. That way the network never needs to know X from O. It just learns to play *its* side.
+So instead, we give each cell three switches: is it *mine*? Is it *theirs*? Is it *empty*? And we ensure exactly one of them is 'ON'. "Mine" always means the player whose turn it is. That way the network never needs to know X from O. It just learns to play *its* side.
 
 9 cells × 3 switches = **27 inputs**. Here's the board from the start of the post, seen from O's side:
 
-```
-board          mine (O)    theirs (X)    empty
-
-X X .          0 0 0       1 1 0         0 0 1
-. O .    →     0 1 0       0 0 0         1 0 1
-. . .          0 0 0       0 0 0         1 1 1
-```
+$$
+\begin{array}{ccccc}
+\text{board} & & \text{mine (O)} & \text{theirs (X)} & \text{empty} \\[0.5em]
+\begin{array}{c|c|c}
+X & X & \phantom{X} \\ \hline
+  & O &   \\ \hline
+  &   &
+\end{array}
+& \rightarrow &
+\begin{bmatrix} 0 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & 0 \end{bmatrix}
+&
+\begin{bmatrix} 1 & 1 & 0 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{bmatrix}
+&
+\begin{bmatrix} 0 & 0 & 1 \\ 1 & 0 & 1 \\ 1 & 1 & 1 \end{bmatrix}
+\end{array}
+$$
 
 Three little boards, stacked. That's all the network ever sees. This trick is called **one-hot encoding**: a row of switches where exactly one is "hot". (In the code: `switches_for` in `game.py`.)
 
@@ -98,13 +120,11 @@ For tic-tac-toe, we can simply work it out. We can have a perfect player called 
 
 For each position, the right answer (the *target*) is 9 numbers: 1 on the best move and 0 everywhere else. If n moves are equally good, we split the reward, i.e. 1/n each. For our board, this is how it would look:
 
-```
-target
-
-0 0 1
-0 0 0     block top-right. obviously.
-0 0 0
-```
+$$
+\text{target} =
+\begin{bmatrix} 0 & 0 & 1 \\ 0 & 0 & 0 \\ 0 & 0 & 0 \end{bmatrix}
+\qquad \text{block top-right. obviously.}
+$$
 
 ### Wire it up
 
@@ -121,7 +141,7 @@ empty   ●●●●●●●●●  ─┘
 
 27 × 9 weights + 9 biases = **252 numbers**. That's the whole brain.
 
-More formally, a neuron j, is the same neuron from last post, with 27 inputs:
+More formally, neuron j is the same neuron from last post, with 27 inputs:
 
 $$
 y_j = \sigma\left(\sum_{k=1}^{27} w_{j,k}\, x_k + b_j\right)
@@ -183,7 +203,7 @@ See that `0.5 * np.sum((output - example.target) ** 2)` line? It measures how fa
 
 Back to the blog...
 
-But first, what's a good score? And where should our baseline sit? The simplest idea is to grade it against a player who rolls a dice: pick any empty cell at random. (`random_player_accuracy` in `train.py`.)
+But first, what's a good score? And where should our baseline sit? The simplest idea is to grade it against a player who rolls a die: pick any empty cell at random. (`random_player_accuracy` in `train.py`.)
 
 Turns out a player who just picks a random empty cell is right **58.3%** of the time. That was a bit higher than I anticipated. Why? Because lots of positions have more than one best move (almost half of them, I checked), so a random pick lands on one of them more often than you'd think. Anyway, this becomes the number we need to beat.
 
@@ -210,11 +230,14 @@ That's not a network that needs more training. It's a network that has hit its c
 
 ### The board it misses
 
-```
-O . .
-. X .     O to move. Where do you play?
-. X .
-```
+$$
+\begin{array}{c|c|c}
+O & \phantom{X} & \phantom{X} \\ \hline
+\phantom{X} & X & \phantom{X} \\ \hline
+\phantom{X} & X & \phantom{X}
+\end{array}
+\qquad \text{O to move. Where do you play?}
+$$
 
 Top-middle, right? X is about to win down the middle column.
 
@@ -230,23 +253,47 @@ In tic-tac-toe, a threat isn't one X. It's **two X's in a line with the third sp
 
 Still feels a bit hand-wavy? It did to me too. So let's make it concrete. Top-middle sits on two lines: the middle column and the top row. Here are four boards, each with two X's, and the O on the same cell on all of them:
 
-```
-1. block!      2. block!      3. harmless    4. harmless
-. ? .          X ? X          X ? .          . ? X
-. X .          . . .          . X .          . . .
-O X .          O . .          O . .          O X .
-```
+$$
+\begin{array}{cccc}
+\text{1. block!} & \text{2. block!} & \text{3. harmless} & \text{4. harmless} \\[0.5em]
+\begin{array}{c|c|c}
+\phantom{X} & ? & \phantom{X} \\ \hline
+\phantom{X} & X & \phantom{X} \\ \hline
+O & X & \phantom{X}
+\end{array}
+&
+\begin{array}{c|c|c}
+X & ? & X \\ \hline
+\phantom{X} & \phantom{X} & \phantom{X} \\ \hline
+O & \phantom{X} & \phantom{X}
+\end{array}
+&
+\begin{array}{c|c|c}
+X & ? & \phantom{X} \\ \hline
+\phantom{X} & X & \phantom{X} \\ \hline
+O & \phantom{X} & \phantom{X}
+\end{array}
+&
+\begin{array}{c|c|c}
+\phantom{X} & ? & X \\ \hline
+\phantom{X} & \phantom{X} & \phantom{X} \\ \hline
+O & X & \phantom{X}
+\end{array}
+\end{array}
+$$
 
 In 1 and 2, X has two in a line through top-middle. You'd block there without thinking. In 3 and 4, top-middle has nothing to do with it. (In 3, the threat is bottom-right.) So the top-middle neuron should fire on 1 and 2, and stay quiet on 3 and 4.
 
 Now remember, the neuron just adds things up: the bias, plus a fixed number for every X it sees. Call them c (centre), m (bottom-middle), l (top-left) and r (top-right). Then our four boards are just four sums, and four wishes:
 
-```
-board 1   b + c + m   > 0    fire!
-board 2   b + l + r   > 0    fire!
-board 3   b + l + c   < 0    stay quiet
-board 4   b + r + m   < 0    stay quiet
-```
+$$
+\begin{array}{lll}
+\text{board 1} & b + c + m > 0 & \text{fire!} \\
+\text{board 2} & b + l + r > 0 & \text{fire!} \\
+\text{board 3} & b + l + c < 0 & \text{stay quiet} \\
+\text{board 4} & b + r + m < 0 & \text{stay quiet}
+\end{array}
+$$
 
 Can we pick numbers that make all four come true? Try it yourself: drag the weights and try to get all four boards right (`visuals/seesaw.html`).
 
@@ -344,11 +391,14 @@ Look at epoch 1: 67.9%. That's right about where our nine neurons got stuck *for
 
 And the board it used to miss?
 
-```
-O . .
-. X .     top-middle: 0.41 (it was 0.10)
-. X .
-```
+$$
+\begin{array}{c|c|c}
+O & \phantom{X} & \phantom{X} \\ \hline
+\phantom{X} & X & \phantom{X} \\ \hline
+\phantom{X} & X & \phantom{X}
+\end{array}
+\qquad \text{top-middle: 0.41 (it was 0.10)}
+$$
 
 It blocks. 💪
 
