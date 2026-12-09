@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Backprop, one number at a time</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>
+:root{
+  --bg:#0b0f15; --panel:#11161f; --ink:#e6eaf0; --muted:#8f9bab; --line:#232c39; --cell:#182030;
+  --plus:#5ee0b0; --minus:#ff7a59; --glow:#ffd36e; --blame:#b58cff;
+  --hand:"Caveat","Comic Sans MS",cursive; --body:"Inter",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 16px 40px;display:grid;gap:16px}
+h1{font-family:var(--hand);font-size:2.5rem;line-height:1.05;margin:0}
+.lede{margin:0;color:var(--muted);max-width:80ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.tag{font:500 .72rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.cols{grid-template-columns:1fr}}
+svg{width:100%;height:auto;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font:500 .78rem var(--mono);color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button.b{font:500 .9rem var(--body);color:var(--ink);background:var(--cell);border:1px solid var(--line);border-radius:999px;padding:7px 15px;cursor:pointer}
+button.b:hover{border-color:var(--muted)} button.b.primary{background:var(--glow);color:#1a1405;border-color:var(--glow)}
+button.b.on{border-color:var(--glow);box-shadow:0 0 12px -4px var(--glow)}
+button.b:disabled{opacity:.35;cursor:default}
+button:focus-visible{outline:2px solid var(--glow);outline-offset:2px}
+.dots{display:flex;gap:6px;margin:12px 0 4px;flex-wrap:wrap}
+.dots button{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--cell);color:var(--muted);font:500 .8rem var(--mono);cursor:pointer;padding:0}
+.dots button.done{color:var(--ink);border-color:var(--muted)}
+.dots button.now{background:var(--glow);color:#1a1405;border-color:var(--glow)}
+h2{font-family:var(--hand);font-size:1.9rem;margin:6px 0 2px;line-height:1.1}
+.say{margin:0 0 6px;color:#cfd6e0}
+.say b{color:var(--ink)} .say .v{color:var(--blame);font-weight:600} .say .f{color:var(--glow);font-weight:600}
+.eq{overflow-x:auto;padding:2px 0} .eq .katex{font-size:1.05em} .eq .katex-display{margin:.45em 0}
+.slider{display:flex;align-items:center;gap:8px;font:500 .8rem var(--mono);color:var(--muted)}
+.slider input{accent-color:var(--glow)}
+table{width:100%;border-collapse:collapse;font:500 .78rem var(--mono);font-variant-numeric:tabular-nums}
+th,td{padding:4px 6px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:500} td.v{color:var(--blame)} td.ok{color:var(--plus)}
+.note{font-size:.85rem;color:var(--muted);margin:6px 0 0}
+.round{font:500 .78rem var(--mono);color:var(--muted)}
+text{font-family:var(--mono)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <div class="tag">Maths view · 004 · opening the black box</div>
+    <h1>Backprop, one number at a time</h1>
+    <p class="lede">A network small enough to follow every number: 2 switches → 2 hidden neurons → 1 output. The code in <code>network.backprop</code> does exactly these steps, just with 27 → 18 → 9. Step through, and click a switch to turn it on or off.</p>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <svg id="net" viewBox="0 0 720 440" role="img" aria-label="Tiny network showing forward values and backward blame"></svg>
+      <div class="legend">
+        <span><i style="background:var(--glow)"></i>forward: values travel →</span>
+        <span><i style="background:var(--blame)"></i>backward: blame travels ←</span>
+        <span><i style="background:var(--plus)"></i>weight pushes up</span>
+        <span><i style="background:var(--minus)"></i>weight pushes down</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ctl">
+        <button class="b" id="prev">← Back</button>
+        <button class="b primary" id="next">Next →</button>
+        <button class="b" id="reset">Reset</button>
+        <span class="round" id="round"></span>
+      </div>
+      <div class="dots" id="dots"></div>
+      <h2 id="title"></h2>
+      <p class="say" id="say"></p>
+      <div class="eq" id="eq"></div>
+      <div id="extra"></div>
+      <div class="ctl" style="margin-top:12px">
+        <span class="tag">target t</span>
+        <button class="b" id="t1">1</button><button class="b" id="t0">0</button>
+        <label class="slider">η <input type="range" id="eta" min="0.5" max="6" step="0.5" value="3"><b id="etav">3.0</b></label>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="checkcard" hidden>
+    <div class="tag">Trust, but verify</div>
+    <p class="note" style="margin-top:2px">Backprop claims a slope for every knob. We can check each one the slow way: wiggle the knob by ±0.0001, rerun the forward pass, and see how much the loss really moved. Same answer, but backprop gets all nine in one backward sweep instead of nine extra forward passes.</p>
+    <table id="check"></table>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script>
+const σ = z => 1 / (1 + Math.exp(-z));
+const START = {W1:[[.5,-.4],[.3,.8]], b1:[.1,-.2], W2:[.7,-.6], b2:.05};
+const clone = o => JSON.parse(JSON.stringify(o));
+const f3 = v => (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3);
+const sf3 = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(3);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let P = clone(START), x = [1, 1], t = 1, eta = 3, step = 0, round = 0;
+
+/* ---------- the maths, exactly as in network.py ---------- */
+function forward(p, x) {
+  const z1 = p.W1.map((r, j) => r[0]*x[0] + r[1]*x[1] + p.b1[j]);
+  const h = z1.map(σ);
+  const z2 = p.W2[0]*h[0] + p.W2[1]*h[1] + p.b2;
+  return {z1, h, z2, y: σ(z2)};
+}
+const lossOf = (p, x, t) => .5 * (forward(p, x).y - t) ** 2;
+function backward(p, x, t) {
+  const f = forward(p, x);
+  const d2 = (f.y - t) * f.y * (1 - f.y);                         // blame at output
+  const gW2 = f.h.map(h => d2 * h), gb2 = d2;                     // last layer slopes
+  const d1 = f.h.map((h, j) => p.W2[j] * d2 * h * (1 - h));       // blame passed back
+  const gW1 = d1.map(d => x.map(xk => d * xk)), gb1 = d1.slice(); // first layer slopes
+  return {...f, d2, gW2, gb2, d1, gW1, gb1};
+}
+const nudged = (p, g, eta) => ({
+  W1: p.W1.map((r, j) => r.map((w, k) => w - eta * g.gW1[j][k])),
+  b1: p.b1.map((b, j) => b - eta * g.gb1[j]),
+  W2: p.W2.map((w, j) => w - eta * g.gW2[j]),
+  b2: p.b2 - eta * g.gb2});
+
+/* ---------- layout ---------- */
+const IN = [{x:80,y:150},{x:80,y:300}], HID = [{x:350,y:100},{x:350,y:340}], OUT = {x:620,y:215};
+const WIRES = [
+  {id:'W1',j:0,k:0,a:IN[0],b:HID[0]}, {id:'W1',j:0,k:1,a:IN[1],b:HID[0]},
+  {id:'W1',j:1,k:0,a:IN[0],b:HID[1]}, {id:'W1',j:1,k:1,a:IN[1],b:HID[1]},
+  {id:'W2',j:0,a:HID[0],b:OUT}, {id:'W2',j:1,a:HID[1],b:OUT}];
+const wval = (p, w) => w.id === 'W1' ? p.W1[w.j][w.k] : p.W2[w.j];
+const wslope = (g, w) => w.id === 'W1' ? g.gW1[w.j][w.k] : g.gW2[w.j];
+const lerp = (a, b, s) => ({x: a.x + (b.x-a.x)*s, y: a.y + (b.y-a.y)*s});
+const NAMES = ['A','B'];
+
+/* which wires matter in each step */
+const ACTIVE = {1: 'W1', 2: 'W2', 5: 'W2', 6: 'W2', 7: 'W1'};
+const DIR = {1:'fwd', 2:'fwd', 5:'back', 6:'back', 7:'back'};
+
+const svg = d3.select('#net');
+
+function render() {
+  const R = backward(P, x, t);
+  const Pn = nudged(P, R, eta);
+  const Fn = forward(Pn, x);
+  const after = step === 8;
+  const p = after ? Pn : P, F = after ? Fn : R;
+  const L0 = .5 * (R.y - t) ** 2, L1 = .5 * (Fn.y - t) ** 2;
+
+  svg.selectAll('*').remove();
+  const act = ACTIVE[step];
+
+  // wires
+  const gw = svg.append('g');
+  WIRES.forEach(w => {
+    const v = wval(p, w), on = !act || act === w.id;
+    gw.append('line').attr('class', 'wire')
+      .attr('x1', w.a.x).attr('y1', w.a.y).attr('x2', w.b.x).attr('y2', w.b.y)
+      .attr('stroke', v >= 0 ? 'var(--plus)' : 'var(--minus)')
+      .attr('stroke-width', 1.2 + 7 * Math.min(1, Math.abs(v) / 1.2))
+      .attr('stroke-linecap', 'round').attr('opacity', on ? .85 : .18);
+    const m = lerp(w.a, w.b, w.id === 'W1' ? (w.k === 0 ? .3 : .56) : .42);
+    const lab = gw.append('g').attr('opacity', on ? 1 : .35);
+    lab.append('text').attr('x', m.x).attr('y', m.y - 8).attr('text-anchor', 'middle')
+      .attr('font-size', 12).attr('fill', 'var(--ink)').text(f3(v));
+    if ((step >= 5 && w.id === 'W2') || (step >= 7 && w.id === 'W1')) {
+      const s = wslope(R, w);
+      lab.append('text').attr('x', m.x).attr('y', m.y + 8).attr('text-anchor', 'middle')
+        .attr('font-size', 11).attr('fill', 'var(--blame)').text('∇ ' + sf3(s));
+      if (after) lab.append('text').attr('x', m.x).attr('y', m.y + 22).attr('text-anchor', 'middle')
+        .attr('font-size', 11).attr('fill', -eta*s >= 0 ? 'var(--plus)' : 'var(--minus)').text('Δ ' + sf3(-eta * s));
+    }
+  });
+
+  // nodes
+  const node = (pos, name, val, opts = {}) => {
+    const g = svg.append('g').attr('transform', `translate(${pos.x},${pos.y})`);
+    const lit = val === null ? 0 : (opts.lit ?? val);
+    g.append('circle').attr('r', 31).attr('fill', 'var(--cell)')
+      .attr('stroke', 'var(--glow)').attr('stroke-opacity', .25 + .75 * lit)
+      .attr('stroke-width', 2.5)
+      .style('filter', lit > .5 ? `drop-shadow(0 0 ${6*lit}px var(--glow))` : null);
+    g.append('text').attr('text-anchor', 'middle').attr('y', 5).attr('font-size', 15)
+      .attr('fill', val === null ? 'var(--muted)' : 'var(--ink)').text(val === null ? '?' : f3(val));
+    g.append('text').attr('text-anchor', 'middle').attr('y', -42).attr('font-size', 12)
+      .attr('fill', 'var(--muted)').text(name);
+    return g;
+  };
+  IN.forEach((pos, k) => {
+    const g = node(pos, 'x' + (k + 1) + '  (click)', x[k], {lit: x[k]});
+    g.style('cursor', 'pointer').attr('tabindex', 0).attr('role', 'button')
+      .attr('aria-label', `switch x${k+1} is ${x[k]}, press to toggle`)
+      .on('click', () => { x[k] = 1 - x[k]; render(); })
+      .on('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); x[k] = 1 - x[k]; render(); } });
+    g.select('text').text(x[k]);
+  });
+  const seeH = step >= 1, seeY = step >= 2;
+  HID.forEach((pos, j) => {
+    node(pos, `hidden ${NAMES[j]} · bias ${f3(p.b1[j])}`, seeH ? F.h[j] : null);
+    if (step >= 6) chip(pos, 'δ' + NAMES[j] + ' = ' + sf3(R.d1[j]));
+  });
+  node(OUT, `output · bias ${f3(p.b2)}`, seeY ? F.y : null);
+  if (step >= 4) chip(OUT, 'δ out = ' + sf3(R.d2));
+
+  // target + loss
+  svg.append('text').attr('x', OUT.x).attr('y', OUT.y - 62).attr('text-anchor', 'middle')
+    .attr('font-size', 13).attr('fill', 'var(--glow)').text('target t = ' + t);
+  if (step >= 3) {
+    svg.append('text').attr('x', OUT.x).attr('y', 340).attr('text-anchor', 'middle')
+      .attr('font-size', 13).attr('fill', 'var(--ink)').text('loss L = ' + f3(after ? L1 : L0));
+    if (after) svg.append('text').attr('x', OUT.x).attr('y', 360).attr('text-anchor', 'middle')
+      .attr('font-size', 11).attr('fill', L1 < L0 ? 'var(--plus)' : 'var(--minus)').text('was ' + f3(L0));
+  }
+
+  function chip(pos, str) {
+    const g = svg.append('g').attr('transform', `translate(${pos.x},${pos.y + 52})`);
+    g.append('rect').attr('x', -62).attr('y', -13).attr('width', 124).attr('height', 24).attr('rx', 12)
+      .attr('fill', 'rgba(181,140,255,.14)').attr('stroke', 'var(--blame)');
+    g.append('text').attr('text-anchor', 'middle').attr('y', 4).attr('font-size', 12)
+      .attr('fill', 'var(--blame)').text(str);
+  }
+
+  // travelling sparks
+  if (DIR[step] && !reduced) {
+    const back = DIR[step] === 'back';
+    WIRES.filter(w => w.id === act).forEach(w => {
+      const [s, e] = back ? [w.b, w.a] : [w.a, w.b];
+      for (let i = 0; i < 3; i++)
+        svg.append('circle').attr('r', 5).attr('cx', s.x).attr('cy', s.y)
+          .attr('fill', back ? 'var(--blame)' : 'var(--glow)').attr('opacity', 0)
+          .transition().delay(i * 260).duration(0).attr('opacity', .95)
+          .transition().duration(900).ease(d3.easeCubicInOut).attr('cx', e.x).attr('cy', e.y)
+          .transition().duration(120).attr('opacity', 0).remove();
+    });
+  }
+
+  panel(R, Pn, Fn, L0, L1);
+}
+
+/* ---------- the side panel: words + the same numbers as LaTeX ---------- */
+const prod = (w, xv) => `${f3(Math.abs(w))}\\cdot ${xv}`;
+const sum3 = (w0, x0, w1, x1, b) => {
+  let s = (w0 < 0 ? '-' : '') + prod(w0, x0);
+  s += (w1 < 0 ? ' - ' : ' + ') + prod(w1, x1);
+  return s + (b < 0 ? ' - ' : ' + ') + f3(Math.abs(b));
+};
+const mat = rows => `\\begin{bmatrix}${rows.map(r => r.join(' & ')).join(' \\\\ ')}\\end{bmatrix}`;
+
+const STEPS = [
+  {name: 'The setup',
+   say: () => `Two switches in, hidden neurons <b>A</b> and <b>B</b>, one output. Wire <b>thickness</b> is |weight|, <b>colour</b> is its sign. Our goal: for every weight and bias, find <i>which way and how much to turn it</i> to make the output closer to the target.`,
+   eq: () => [`y=\\sigma\\!\\big(W_2\\,\\sigma(W_1x+b_1)+b_2\\big)\\qquad L=\\tfrac12\\,(y-t)^2`]},
+  {name: 'Forward: hidden layer',
+   say: () => `First an ordinary forward pass, and we <b>keep every value</b>, because backprop will need them. Each hidden neuron adds its weighted switches and squashes with σ.`,
+   eq: R => [0, 1].map(j => `z_${NAMES[j]} = ${sum3(P.W1[j][0], x[0], P.W1[j][1], x[1], P.b1[j])} = ${f3(R.z1[j])}\\;\\Rightarrow\\; h_${NAMES[j]}=\\sigma(${f3(R.z1[j])})=${f3(R.h[j])}`)},
+  {name: 'Forward: output',
+   say: () => `The output neuron does the same thing with the hidden values as its inputs.`,
+   eq: R => [`z = ${sum3(P.W2[0], f3(R.h[0]), P.W2[1], f3(R.h[1]), P.b2)} = ${f3(R.z2)}`, `y=\\sigma(${f3(R.z2)}) = ${f3(R.y)}`]},
+  {name: 'How wrong are we?',
+   say: (R, L0) => `The target was ${t}, we said ${f3(R.y)}. The loss <b>${f3(L0)}</b> is the number we want to shrink. For each of the 9 knobs we ask: <i>if I nudge you up a hair, does L go up or down, and by how much?</i> That answer is the knob's <span class="v">slope ∇</span>.`,
+   eq: R => [`L=\\tfrac12\\,(y-t)^2=\\tfrac12\\,(${f3(R.y)}-${t})^2=${f3(.5*(R.y-t)**2)}`]},
+  {name: 'Blame at the output',
+   say: R => `Start where we know the miss. <span class="v">δ</span> says how much the output neuron's <i>total</i> z is to blame. Two factors: how far off (y − t), and how steeply σ can react (σ′ = y(1−y)). ${R.d2 < 0 ? 'Negative: the output should have been <b>higher</b>.' : 'Positive: the output should have been <b>lower</b>.'}`,
+   eq: R => [`\\delta_{out}=(y-t)\\cdot y(1-y)=(${f3(R.y)}-${t})\\cdot ${f3(R.y)}\\,(1-${f3(R.y)})=${f3(R.d2)}`],
+   extra: R => sigmoidSlope(R.z2)},
+  {name: 'Slopes for the last layer',
+   say: () => `A weight's slope is <span class="v">blame × the value that flowed through it</span>. A hidden neuron that was loud (big h) gets a big slope; a silent one barely moves. The bias just takes the blame itself.`,
+   eq: R => [`\\nabla w_{A\\to out}=\\delta_{out}\\cdot h_A=${f3(R.d2)}\\cdot ${f3(R.h[0])}=${f3(R.gW2[0])}`,
+             `\\nabla w_{B\\to out}=\\delta_{out}\\cdot h_B=${f3(R.d2)}\\cdot ${f3(R.h[1])}=${f3(R.gW2[1])}`,
+             `\\nabla b_{out}=\\delta_{out}=${f3(R.gb2)}`]},
+  {name: 'Pass the blame back',
+   say: () => `The part nobody knew how to do for 17 years. Hidden neuron A has no target of its own, but it fed the output through a wire. Its blame is the output's blame <b>times that wire's weight</b> (a strong wire means more of the mistake was A's doing), times A's own σ′. In code this is <code>W.T @ blame</code>.`,
+   eq: R => [0, 1].map(j => `\\delta_${NAMES[j]}=w_{${NAMES[j]}\\to out}\\cdot\\delta_{out}\\cdot h_${NAMES[j]}(1-h_${NAMES[j]})=${f3(P.W2[j])}\\cdot ${f3(R.d2)}\\cdot ${f3(R.h[j]*(1-R.h[j]))}=${f3(R.d1[j])}`)},
+  {name: 'Slopes for the first layer',
+   say: () => `Same rule again, one layer down: <span class="v">blame × the value that flowed in</span>. A switch that was <b>off</b> (x = 0) gives slope 0, since it had no say in this guess. Try clicking one off.`,
+   eq: R => [`\\nabla W_1=\\begin{bmatrix}\\delta_A x_1&\\delta_A x_2\\\\ \\delta_B x_1&\\delta_B x_2\\end{bmatrix}=${mat(R.gW1.map(r => r.map(f3)))}`,
+             `\\nabla b_1=\\begin{bmatrix}\\delta_A\\\\ \\delta_B\\end{bmatrix}=${mat(R.gb1.map(v => [f3(v)]))}`]},
+  {name: 'Nudge every knob',
+   say: (R, L0, L1) => `Each knob moves <b>against</b> its slope, by η × slope. The loss goes <b>${f3(L0)} → ${f3(L1)}</b>. This is <code>network.nudge</code>. The real net does this for 675 numbers, ten positions at a time.`,
+   eq: () => [`w\\;\\leftarrow\\; w-\\eta\\,\\nabla w\\qquad\\eta=${eta.toFixed(1)}`],
+   extra: () => 'again'}
+];
+
+function panel(R, Pn, Fn, L0, L1) {
+  const s = STEPS[step];
+  d3.select('#title').text(`${step}. ${s.name}`);
+  d3.select('#say').html(s.say(R, L0, L1));
+  const eqs = s.eq(R);
+  const box = d3.select('#eq').html('');
+  eqs.forEach(src => katex.render(src, box.append('div').node(), {displayMode: true, throwOnError: false}));
+  const ex = d3.select('#extra').html('');
+  if (s.extra) {
+    const out = s.extra(R);
+    if (out === 'again') {
+      ex.append('button').attr('class', 'b primary').text('Keep these weights, go again ↻').on('click', () => {
+        P = Pn; round++; step = 1; render();
+      });
+      ex.append('p').attr('class', 'note').text('Do it a few times and watch the loss shrink and the output creep towards the target. That is all training is.');
+    }
+  }
+  d3.select('#prev').property('disabled', step === 0);
+  d3.select('#next').property('disabled', step === STEPS.length - 1);
+  d3.select('#round').text(`round ${round + 1} · loss now ${f3(L0)}`);
+  d3.select('#t1').classed('on', t === 1); d3.select('#t0').classed('on', t === 0);
+  d3.select('#dots').selectAll('button').data(STEPS).join('button')
+    .attr('class', (d, i) => i === step ? 'now' : i < step ? 'done' : '')
+    .attr('aria-label', (d, i) => `step ${i}: ${d.name}`).text((d, i) => i)
+    .on('click', (e, d) => { step = STEPS.indexOf(d); render(); });
+  checkTable(R);
+}
+
+function sigmoidSlope(z2) {
+  const div = d3.create('div');
+  const W = 330, H = 100, m = 26;
+  const sx = d3.scaleLinear([-6, 6], [m, W - m]), sy = d3.scaleLinear([0, .25], [H - 22, 10]);
+  const sv = div.append('svg').attr('viewBox', `0 0 ${W} ${H}`).style('max-width', '330px');
+  const pts = d3.range(-6, 6.01, .2).map(z => [sx(z), sy(σ(z) * (1 - σ(z)))]);
+  sv.append('path').attr('d', d3.line()(pts)).attr('fill', 'none').attr('stroke', 'var(--muted)').attr('stroke-width', 2);
+  sv.append('line').attr('x1', m).attr('x2', W - m).attr('y1', H - 22).attr('y2', H - 22).attr('stroke', 'var(--line)');
+  const zc = Math.max(-6, Math.min(6, z2)), v = σ(zc) * (1 - σ(zc));
+  sv.append('circle').attr('cx', sx(zc)).attr('cy', sy(v)).attr('r', 5).attr('fill', 'var(--glow)');
+  sv.append('text').attr('x', sx(zc)).attr('y', sy(v) - 9).attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', 'var(--glow)').text('σ′ = ' + f3(v));
+  sv.append('text').attr('x', m).attr('y', H - 6).attr('font-size', 10).attr('fill', 'var(--muted)').text('total z →');
+  sv.append('text').attr('x', W - m).attr('y', H - 6).attr('text-anchor', 'end').attr('font-size', 10).attr('fill', 'var(--muted)').text('max 0.25 at z = 0; flat when saturated → tiny blame');
+  setTimeout(() => d3.select('#extra').node().append(div.node()), 0);
+  return null;
+}
+
+/* ---------- the nine-knob check: backprop vs wiggle-and-measure ---------- */
+const KNOBS = [
+  ['W1', 0, 0, 'x₁ → A'], ['W1', 0, 1, 'x₂ → A'], ['W1', 1, 0, 'x₁ → B'], ['W1', 1, 1, 'x₂ → B'],
+  ['b1', 0, null, 'bias A'], ['b1', 1, null, 'bias B'], ['W2', 0, null, 'A → out'], ['W2', 1, null, 'B → out'], ['b2', null, null, 'bias out']];
+function getSlope(R, [a, i, k]) {
+  return a === 'W1' ? R.gW1[i][k] : a === 'b1' ? R.gb1[i] : a === 'W2' ? R.gW2[i] : R.gb2;
+}
+function bump(p, [a, i, k], e) {
+  const q = clone(p);
+  if (a === 'W1') q.W1[i][k] += e; else if (a === 'b1') q.b1[i] += e; else if (a === 'W2') q.W2[i] += e; else q.b2 += e;
+  return q;
+}
+function checkTable(R) {
+  d3.select('#checkcard').property('hidden', step < 7);
+  if (step < 7) return;
+  const e = 1e-4;
+  const rows = KNOBS.map(kn => {
+    const bp = getSlope(R, kn);
+    const num = (lossOf(bump(P, kn, e), x, t) - lossOf(bump(P, kn, -e), x, t)) / (2 * e);
+    return {name: kn[3], bp, num, ok: Math.abs(bp - num) < 1e-6};
+  });
+  const tb = d3.select('#check').html('');
+  tb.append('tr').selectAll('th').data(['knob', 'backprop ∇', 'wiggle test', 'same?']).join('th').text(d => d);
+  const tr = tb.selectAll('tr.r').data(rows).join('tr').attr('class', 'r');
+  tr.append('td').text(d => d.name);
+  tr.append('td').attr('class', 'v').text(d => sf3(d.bp));
+  tr.append('td').text(d => sf3(d.num));
+  tr.append('td').attr('class', 'ok').text(d => d.ok ? '✓' : '≈');
+}
+
+/* ---------- controls ---------- */
+const go = n => { step = Math.max(0, Math.min(STEPS.length - 1, n)); render(); };
+d3.select('#next').on('click', () => go(step + 1));
+d3.select('#prev').on('click', () => go(step - 1));
+d3.select('#reset').on('click', () => { P = clone(START); round = 0; step = 0; render(); });
+d3.select('#t1').on('click', () => { t = 1; render(); });
+d3.select('#t0').on('click', () => { t = 0; render(); });
+d3.select('#eta').on('input', e => { eta = +e.target.value; d3.select('#etav').text(eta.toFixed(1)); render(); });
+addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input')) return;
+  if (e.key === 'ArrowRight') go(step + 1); if (e.key === 'ArrowLeft') go(step - 1);
+});
+render();
+</script>
+</body>
+</html>

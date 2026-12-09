@@ -11,7 +11,7 @@ X & X & \phantom{X} \\ \hline
 \qquad \text{You're O. Where do you play?}
 $$
 
-You answered before you finished reading this sentence, right? Now the real question: **how** do you know? You just see two in a row, and you already know the answer.  
+You answered before you finished reading this sentence, right? Now the real question: **how** do you know? You just see two in a row, and you already know the answer.
 
 In [the last post](https://mchouhan.co.in/blogs/lets-build-gpt-from-scratch-02/), we taught a single neuron to tell even numbers from odd ones. So how do we teach a machine patterns like these?
 
@@ -114,12 +114,10 @@ Three little boards, stacked. That's all the network ever sees. This trick is ca
 
 Step 3 of our loop says *compare with the output that is known to be correct*. So who tells us the correct move?
 
-For tic-tac-toe, we can simply work it out. We can have a perfect player that plays every possible game to the end and tells us which moves are the best. We ask it about every position where someone has to move.  
+For tic-tac-toe, we can simply work it out. We can have a perfect player that plays every possible game to the end and tells us which moves are the best. We ask it about every position where someone has to move.
 This is known as the **minimax** algorithm. [Watch this video for more details](https://www.youtube.com/watch?v=Xly7lpTQELI&t=55s).
 
-For now, what's important is that there's a *deterministic* algorithm which gives us the optimal play for every board state. We're lucky. Most problems in the real world don't have a "perfect player", and so people spend a lot of time labeling datasets by hand.
-
-For a look inside that industry, read [AI Is a Lot of Work](https://www.theverge.com/features/23764584/ai-artificial-intelligence-data-notation-labor-scale-surge-remotasks-openai-chatbots).
+For now, what's important is that there's a *deterministic* algorithm which gives us the optimal play for every board state. We're lucky. Most problems in the real world don't have a "perfect player", and so people spend a lot of time labeling datasets by hand (read [AI Is a Lot of Work](https://www.theverge.com/features/23764584/ai-artificial-intelligence-data-notation-labor-scale-surge-remotasks-openai-chatbots).).
 
 For each position, the right answer (the *target*) is 9 numbers: 1 on the best move and 0 everywhere else. If n moves are equally good, we split the reward, i.e. 1/n each. For our board, this is how it would look:
 
@@ -169,7 +167,13 @@ $$
 
 Or, in short: **y = σ(Wx + b)**. Here *x* is the 27 switches and *y* is the 9 cell scores.
 
-Training is the loop from the recap, unchanged: guess, compare with the target, nudge, repeat.
+And what's σ doing there? It's the **squash**. It takes any total, however big or small, and bends it into a number between 0 and 1: −5 becomes 0.01, 0 becomes 0.5, +5 becomes 0.99. Big positive total means "play here!", big negative means "no way", and the middle lets a neuron say "maybe".
+
+$$
+\sigma(x) = \frac{1}{1 + e^{-x}}
+$$
+
+:add a image on the side of this eqution, to explain it better.
 
 ### Pick a move
 
@@ -177,9 +181,9 @@ Feed in a board, and out come 9 numbers. Skip the cells that are already taken, 
 
 > 🖼️ TODO: GIFs, or an actual playable game component.
 
-### Grade it
+### How do we Grade our net ?
 
-Like last time, we intentionally hold back 20% of the positions and never train the net on them. Of the 4,520 positions, we keep 3,616 to learn from and 904 to test on. That way we can grade it! A move counts as right if it's one of minimax's best moves.
+Like last time, we intentionally hold back 20% of the positions and never train the net on them. Of the 4,520 valid game positions, we keep 3,616 to learn from and 904 to test on. That way we can grade it! A move counts as right if it's one of minimax's best moves.
 
 Here's the grading, straight from the code (`evaluate` in `network.py`):
 
@@ -206,6 +210,8 @@ See that `0.5 * np.sum((output - example.target) ** 2)` line? It measures how fa
 
 Back to the blog...
 
+Our line is the same squared error, with two small changes: it adds up the 9 cells instead of averaging them, and halves the result. Neither changes which weights give the lowest loss. The ½ is there because squaring brings down a 2 when we work out which way to nudge, and the two cancel.
+
 But first, what's a good score? And where should our baseline sit? The simplest idea is to grade it against a player who rolls a die: pick any empty cell at random. (`random_player_accuracy` in `train.py`.)
 
 Turns out a player who just picks a random empty cell is right **58.3%** of the time. That was a bit higher than I anticipated. Why? Because lots of positions have more than one best move (almost half of them, I checked), so a random pick lands on one of them more often than you'd think. Anyway, this becomes the number we need to beat.
@@ -220,6 +226,9 @@ epoch 2   71.1%   68.4%
 epoch 10  68.2%   66.8%
 epoch 25  71.0%   68.4%
 epoch 50  68.0%   65.2%
+
+// epoch = one full pass over the training set: the net sees each of the 3,616 positions once.
+// We do 50 passes, because each nudge is tiny and one look isn't enough to learn from.
 ```
 
 About **68%**. Random gets 58%. :/
@@ -248,13 +257,9 @@ Our nine neurons give top-middle **0.10** and bottom-right **0.16**. So it plays
 
 ### Why?
 
-Every switch gets one fixed weight, no matter what else is on the board. Look at the top-middle neuron. "X in the centre" pushes it up a bit. "X at the bottom-middle" pushes it up a bit. But it's the two *together* that mean "block now!". An X in the centre pushes top-middle up by the same amount whether there's an X below it or not.
+Every switch gets one fixed weight, no matter what else is on the board. But a threat isn't one X, it's **two X's in a line, together**, and a neuron that only adds up separate clues has no way to say "together".
 
-So what if it just cranks that weight up? Then it panics every time X has a single, harmless piece in the centre. Across thousands of boards, the network settles on a weak compromise somewhere in between.
-
-In tic-tac-toe, a threat isn't one X. It's **two X's in a line with the third spot open**. A single layer can only add up separate clues. It has no way to say "if there's an X on board[4] && board[7], then fire *neuron[1], because that's a threat*".
-
-Still feels a bit hand-wavy? It did to me too. So let's make it concrete. Top-middle sits on two lines: the middle column and the top row. Here are four boards, each with two X's, and the O on the same cell on all of them:
+Let's make it concrete. Top-middle sits on two lines: the middle column and the top row. Here are four boards, each with two X's, and the O on the same cell on all of them:
 
 $$
 \begin{array}{cccc}
@@ -300,6 +305,7 @@ $$
 
 Can we pick numbers that make all four come true? Try it yourself: drag the weights and try to get all four boards right (`visuals/seesaw.html`).
 
+<!-- interactive: readers drag the weights and the bias and try to get all four boards right -->
 ![The seesaw: turning up "X on centre" makes board 1 fire, but board 3 fires too](visuals/media/seesaw.gif)
 
 You'll get stuck at 3 out of 4. Hit "Let it try" and a little search does the same thing: it ends up with every board sitting on the fence, near 0. That's the weak compromise from before.
@@ -308,7 +314,7 @@ And no, it's not that we're bad at picking numbers. Let's say your friend says: 
 
 Our four wishes are exactly that lie. c, m, l and r are Alice, Bob, Carol and Dan: boards 1 + 2 and boards 3 + 4 are the same four numbers, just paired differently. So if boards 1 and 2 fire, board 3 or 4 fires too. 
 
-Want to see it yourself? `uv run train_single_layer.py`
+Want to see it the output yourself? `uv run train_single_layer.py`
 
 ### Can we do better?
 
@@ -318,20 +324,21 @@ What we need is something that notices "these two, *together*". Our neurons only
 
 ## Attempt #2 : Stack them
 
-Here's the idea: put a layer of neurons in between. Say, 18 of them. Each one looks at the 27 switches, just like before. Then our 9 cell neurons look at *those 18* instead of the board.
+Here's the idea: put a layer of neurons in between. Say, 18 of them. Each one looks at the 27 switches, just like before. Then our 9 cell neurons look at *those 18* instead of the board. Why 18 ? its a arbitrary choice for now, you can make it 10 or 27 as well. It just felt natural to choose a multiple of 9.
 
 ```
 27 switches  ───▶  18 neurons  ───▶  9 cells
   (board)          (hidden)         (the move)
 ```
 
-Now one of the middle neurons could learn to light up for "two X's in the middle column". The top-middle neuron then just has to listen to that one. The combining happens in the middle layer. We call it the **hidden** layer, because we never tell those neurons what to look for. They figure it out.
+Now lets assume that we can make one of the middle neurons could learn to light up for "two X's in the middle column". Then top-middle neuron has to just listen to that one. Are we sure the middle layer learns ? well there are evidences that i do learns that way :todo: add some good research ref that mentions the same. That middle layers can figure out deeper patterns.  
+And We call it the **hidden** layer, because somebody didn't realise that we can name them 'middle' or intermideat layeras as well :P. 
 
 > 🖼️ TODO: the network diagram from the artifact.
 
-Fun fact: your brain does something similar. In 1959, [Hubel and Wiesel](https://www.nobelprize.org/prizes/medicine/1981/summary/) found that cells in the visual cortex come in layers: some fire for simple edges, and the ones after them combine edges into shapes. They were awarded Noble Price later for their discoveries.
+Fun fact: your brain does something similar. In 1959, [Hubel and Wiesel](https://www.nobelprize.org/prizes/medicine/1981/summary/) found that cells in the visual cortex come in layers: some fire for simple edges, and the ones after them combine edges into shapes. They later won the Nobel Prize for it (1981).
 
-Everything else stays the same: the 27 switches, the target, picking the brightest cell, the grading. Only the wiring changes. It's 27 × 18 + 18 weights and biases into the hidden layer, and 18 × 9 + 9 out of it, so **675** numbers now.
+Everything else stays the same: the 27 switches, the target, picking the brightest cell, the grading. Only the wiring changes. It's 27 × 18 + 18 weights and biases into the hidden layer, and 18 × 9 + 9 out of it, this means we have built a **675** paramter model, conguratulatins :yay:.
 
 In maths, it's the same **y = σ(Wx + b)** from before, just done twice:
 
@@ -339,7 +346,7 @@ $$
 h = \sigma(W_1 x + b_1) \qquad y = \sigma(W_2 h + b_2)
 $$
 
-*W₁* is 18 × 27: one row per hidden neuron, looking at the 27 switches. *W₂* is 9 × 18: one row per cell, looking at the 18 hidden neurons *h* instead of the board.
+*W₁* is 18 × 27: one row per hidden neuron, looking at the 27 switches. *W₂* is 9 × 18: one row per cell, looking at the 18 hidden neurons *h* instead of the board.  
 
 Now let's train it, with the same loop from the recap. Step 3: *compare the output with the output that is known to be correct*.
 
@@ -355,17 +362,17 @@ If that question feels hard, you're in good company. 👇
 
 *Feel free to skip this. Nothing later depends on it. But I couldn't stop reading about it.*
 
-Stacking neurons wasn't a new idea, even in the 1960s. Everyone knew layers of neuron would be more powerful than a single neuron. The problem was exactly our question: once you have layers, which weights do you nudge? Who gets the blame for a wrong answer?
+Stacking neurons wasn't a new idea, even in the 1960s. Everyone knew layers of neurons would be more powerful than a single neuron. The problem was exactly our question: once you have layers, which weights do you nudge? Who gets the blame for a wrong answer?
 
-In 1961, [Marvin Minsky](https://en.wikipedia.org/wiki/Marvin_Minsky), one of the founding fathers of AI (at MIT), gave this problem a name: the *credit assignment problem*. In 1969, he and a colleague wrote a book called *Perceptrons*, showing that a single layer of neurons can't learn even some very simple patterns. Exactly what we just saw with our nine neurons! You need layers, and nobody knew how to train layers. Coming from Minsky, that was enough. Funding dried up. People call what came next the first **AI winter**. ❄️
+In 1961, [Marvin Minsky](https://en.wikipedia.org/wiki/Marvin_Minsky), one of the founding fathers of AI (at MIT), gave this problem a name: the *credit assignment problem*. In 1969, he and a colleague wrote a book called *Perceptrons*, showing that a single layer of neurons can't learn even some very simple patterns. Exactly what we just saw with our nine neurons! You need layers, and nobody knew how to train layers. These observations eventually dried up Funding. People call what came next the first **AI winter**. ❄️
 
 Then, in 1974, a PhD student at Harvard named [Paul Werbos](https://en.wikipedia.org/wiki/Paul_Werbos) worked it out. He went to MIT to show Minsky himself. In his words ("MLPs" = stacked layers of neurons, like ours):
 
-> "I proposed that we do a joint paper showing that MLPs can in fact overcome the earlier problems … But Minsky was not interested. In fact, no one at MIT or Harvard or any place I could find was interested at the time."
+> "I proposed that we do a joint paper showing that MLPs can in fact overcome the earlier problems … But Minsky was not interested. In fact, no one at MIT or Harvard or any place I could find was interested at the time." [link](https://www.werbos.com/AD2004.pdf)
 
 So the answer sat in a PhD thesis for twelve years. :/ It took until **1986**, when three researchers (David Rumelhart, Geoffrey Hinton and Ronald Williams) wrote it up clearly, for the world to finally listen. Neural nets were back. (Hinton went on to win a Nobel Prize in 2024 for this line of work.)
 
-Seventeen years. We'll do it in an afternoon, in about 40 lines of numpy. Not because we're smarter, hehe, but because they already did the hard part. :P
+Seventeen years. We'll do it in an afternoon, in about 40 lines of numpy. Not because we're smarter, but because they already did the hard part. :P
 
 *Want to go further down? Andrey Kurenkov's [A Brief History of Neural Nets and Deep Learning](https://www.skynettoday.com/overviews/neural-net-history) is where I fell in. The Werbos quote is from there.*
 
@@ -376,6 +383,8 @@ Seventeen years. We'll do it in an afternoon, in about 40 lines of numpy. Not be
 First, the answer to our question has a name: **backpropagation**. The rough idea: start at the output, where we *do* know the miss, and pass the blame backwards. Each hidden neuron gets a share, depending on how much it pushed towards the wrong answer.
 
 Honestly, I'm not fully comfortable with the details yet. The good news is that we don't need them to build. In our code it's one line: `network.backprop` works out "which way, and how much" for every weight, and `network.nudge` is the same nudge as before. If you want to go deeper right now, [3Blue1Brown's videos](https://www.3blue1brown.com/topics/neural-networks) (chapters 3 and 4), and [Karpathy's micrograd video](https://www.youtube.com/watch?v=VMj-3S1tku0) are great. I'll come back to it in a later post.
+
+<!-- interactive: readers step through backprop on a tiny 2-2-1 network, one number at a time -->
 
 So, did it work? `uv run train.py`:
 
@@ -426,6 +435,29 @@ The weights are already saved in the repo, so there's no training needed. Pick X
 > 📝 TODO: play a few games. Where does it still lose? Write that here.
 
 If you beat it, tell me how. :P
+
+---
+
+## The scoreboard
+
+| Player | Numbers to learn | Right on unseen positions |
+| --- | --- | --- |
+| Random empty cell | 0 | 58.3% |
+| Nine neurons, one layer | 252 | 65–68%, stuck from epoch 1 |
+| 18 hidden + 9 neurons | 675 | **90.6%** (89–91% from other random starts) |
+
+<!-- interactive: readers hover both training runs epoch by epoch, against the random baseline -->
+
+Both start in the same place. One flatlines at epoch 1. The other keeps climbing for about 25 epochs, then levels off around 90%.
+
+---
+
+## What we learned today
+
+- **How you show the board matters.** Mine / theirs / empty lets one lesson cover both X and O.
+- **A baseline gives a score meaning.** 68% sounds fine until you see that picking at random gets 58%.
+- **One layer only identifies simple pattern :** Same XOR problem from the last post. 
+- **Stacking Layer enables the net to learn complex patterns.** Nobody tells it what to look for, still we went from 68% → 90%.
 
 ---
 
