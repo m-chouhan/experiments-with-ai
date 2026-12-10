@@ -312,13 +312,13 @@ Can we pick numbers that make all four come true? Try it yourself: turn the knob
 <!-- interactive: readers turn four knobs, one per weight, and try to get all four boards right -->
 ![Four knobs, four boards: three are right, and the fourth always ends up wrong](visuals/media/knob-deck.png)
 
-You'll get stuck at 3 out of 4. Training can't do it either: the best it finds is every board sitting on the fence, near 0. That's the weak compromise from before.
+You'll get stuck at 3 out of 4. Training can't do it either: the best it finds is every board sitting on the fence, near 0.
 
 And no, it's not that we're bad at picking numbers. Let's say your friend says: "Alice + Bob together weigh more than 100 kg, and Carol + Dan together weigh more than 100 kg." Then they say: "Alice + Carol weigh less than 100 kg, and Bob + Dan weigh less than 100 kg." You don't need a scale to know they're lying: the same four people would total over 200 kg one way and under 200 kg the other. Adding up the pairs is how you catch the lie.
 
 Our four wishes are exactly that lie. c, m, l and r are Alice, Bob, Carol and Dan: boards 1 + 2 and boards 3 + 4 are the same four numbers, just paired differently. So if boards 1 and 2 fire, board 3 or 4 fires too. 
 
-Want to see it the output yourself? `uv run train_single_layer.py`
+Want to see the output yourself? `uv run train_single_layer.py`
 
 ### Can we do better?
 
@@ -328,7 +328,7 @@ What we need is something that notices "these two, *together*". Our neurons only
 
 ## Attempt #2 : Stack them
 
-Here's the idea: put a layer of neurons in between. Say, 18 of them. Each one looks at the 27 switches, just like before. Then our 9 cell neurons look at *those 18* instead of the board. Why 18 ? its a arbitrary choice for now, you can make it 10 or 27 as well. It just felt natural to choose a multiple of 9.
+Here's the idea: put a layer of neurons in between. Say, 18 of them. Each one looks at the 27 switches, just like before. Then our 9 cell neurons look at *those 18* instead of the board. Why 18? It's an arbitrary choice for now, you can make it 10 or 27 as well. It just felt natural to choose a multiple of 9.
 
 ```
 27 switches  ───▶  18 neurons  ───▶  9 cells
@@ -336,7 +336,7 @@ Here's the idea: put a layer of neurons in between. Say, 18 of them. Each one lo
 ```
 
 Now let's assume one of the middle neurons learns to light up for "two X's in the middle column". Then the top-middle neuron just has to listen to that one. But are we sure the middle layer learns something like that? We are fairly sure about it. Check [this paper](https://arxiv.org/abs/1311.2901) for more details on how layering helps a neural net understand deeper patterns in data.
-And We call it the **hidden** layer, because somebody didn't realise that we can name them 'middle' or intermideat layeras as well :P. 
+And we call it the **hidden** layer, because somebody didn't realise that we can name them 'middle' or intermediate layers as well :P. 
 
 <!-- interactive: readers set a board and watch it flow through 27 switches, 18 hidden neurons and 9 cells, and click a hidden neuron to see its wires -->
 ![The 27-18-9 network: 27 switches, 18 hidden neurons, 9 cells. Green wires push up, red wires push down](visuals/media/network.png)
@@ -347,7 +347,7 @@ And We call it the **hidden** layer, because somebody didn't realise that we can
 
 Back to the blog...
 
-Everything else stays the same: the 27 switches, the target, picking the brightest cell, the grading. Only the wiring changes. It's 27 × 18 + 18 weights and biases into the hidden layer, and 18 × 9 + 9 out of it, this means we have built a **675** paramter model, conguratulatins :yay:.
+Everything else stays the same: the 27 switches, the target, picking the brightest cell, the grading. Only the wiring changes. It's 27 × 18 + 18 weights and biases into the hidden layer, and 18 × 9 + 9 out of it, which means we have built a **675** parameter model, congratulations :yay:.
 
 In maths, it's the same **y = σ(Wx + b)** from before, just done twice:
 
@@ -373,7 +373,7 @@ If that question feels hard, you're in good company. 👇
 
 Stacking neurons wasn't a new idea, even in the 1960s. Everyone knew layers of neurons would be more powerful than a single neuron. The problem was exactly our question: once you have layers, which weights do you nudge? Who gets the blame for a wrong answer?
 
-In 1961, [Marvin Minsky](https://en.wikipedia.org/wiki/Marvin_Minsky), one of the founding fathers of AI (at MIT), gave this problem a name: the *credit assignment problem*. In 1969, he and a colleague wrote a book called *Perceptrons*, showing that a single layer of neurons can't learn even some very simple patterns. Exactly what we just saw with our nine neurons! You need layers, and nobody knew how to train layers. These observations eventually dried up Funding. People call what came next the first **AI winter**. ❄️
+In 1961, [Marvin Minsky](https://en.wikipedia.org/wiki/Marvin_Minsky), one of the founding fathers of AI (at MIT), gave this problem a name: the *credit assignment problem*. In 1969, he and a colleague wrote a book called *Perceptrons*, showing that a single layer of neurons can't learn even some very simple patterns. Exactly what we just saw with our nine neurons! You need layers, and nobody knew how to train layers. These observations eventually dried up funding. People call what came next the first **AI winter**. ❄️
 
 Then, in 1974, a PhD student at Harvard named [Paul Werbos](https://en.wikipedia.org/wiki/Paul_Werbos) worked it out. He went to MIT to show Minsky himself. In his words ("MLPs" = stacked layers of neurons, like ours):
 
@@ -383,7 +383,7 @@ So the answer sat in a PhD thesis for twelve years. :/ It took until **1986**, w
 
 Seventeen years. We'll do it in an afternoon, in about 40 lines of numpy. Not because we're smarter, but because they already did the hard part. :P
 
-*Want to go further down? Andrey Kurenkov's [A Brief History of Neural Nets and Deep Learning](https://www.skynettoday.com/overviews/neural-net-history) is good read.*
+*Want to go further down? Andrey Kurenkov's [A Brief History of Neural Nets and Deep Learning](https://www.skynettoday.com/overviews/neural-net-history) is a good read.*
 
 ---
 
@@ -472,3 +472,7 @@ Both start in the same place. One flatlines at epoch 1. The other keeps climbing
 Tic-tac-toe was a nice toy, because we had a perfect player to tell us the right answer every time. Language doesn't have one.
 
 Next, we go back to language: the same stacked network, but predicting the next character instead of the next move. That's the road to Karpathy's makemore.
+
+---
+
+*Code for this post:* [github.com/m-chouhan/experiments-with-ai](https://github.com/m-chouhan/experiments-with-ai/tree/main/experiments/004-teaching-a-neural-net-tic-tac-toe)

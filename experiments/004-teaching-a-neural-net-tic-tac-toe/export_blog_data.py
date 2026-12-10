@@ -6,7 +6,7 @@
 #
 # The portfolio's `npm run sync` copies these into the post, so the page never recomputes them.
 #
-#   training-curves.json   accuracy + loss every epoch, for both nets (the same loops as the two train scripts)
+#   training-curves.json   accuracy every epoch, for both nets (the same loops as the two train scripts)
 #   one-layer-net.json     the nine neurons after 50 epochs, to play against
 #   final-net.json         weights.npz (the 27 -> 18 -> 9 net), to play against and draw
 
@@ -32,15 +32,16 @@ def train_and_record(layer_sizes):
     train, test = split(make_examples(), 0.2, 0)
     network = Network(layer_sizes, 0)
     randomness = random.Random(0)
+    # drawn for both nets, like the train scripts: it moves `randomness` on before the first shuffle
     picks = [randomness.choice(empty_cells(example.board)) for example in test]
     baseline = sum(pick in example.best_moves for pick, example in zip(picks, test)) / len(test)
     rows = []
 
     def record(epoch):
-        loss, train_accuracy = network.evaluate(train)
+        _, train_accuracy = network.evaluate(train)
         _, test_accuracy = network.evaluate(test)
-        rows.append({'epoch': epoch, 'loss': round(float(loss), 4),
-                     'train': round(train_accuracy, 4), 'test': round(test_accuracy, 4)})
+        # 8 digits, so the page's one-decimal percentages round the same way as train.py's
+        rows.append({'epoch': epoch, 'train': round(train_accuracy, 8), 'test': round(test_accuracy, 8)})
 
     record(0)
     for epoch in range(1, 51):
@@ -55,11 +56,13 @@ def train_and_record(layer_sizes):
 def main():
     OUT.mkdir(exist_ok=True)
     one_layer, baseline, one_rows = train_and_record([SWITCH_COUNT, CELLS])
-    _, _, hidden_rows = train_and_record([SWITCH_COUNT, 18, CELLS])
+    hidden, _, hidden_rows = train_and_record([SWITCH_COUNT, 18, CELLS])
     final = Network.load(HERE / 'weights.npz')
+    assert all(np.allclose(a, b) for a, b in zip(hidden.weights + hidden.biases, final.weights + final.biases)), \
+        'the curves and weights.npz are different nets: did train.py change?'
 
     files = {
-        'training-curves.json': {'baseline': round(baseline, 4), 'oneLayer': one_rows, 'hidden': hidden_rows},
+        'training-curves.json': {'baseline': round(baseline, 8), 'oneLayer': one_rows, 'hidden': hidden_rows},
         'one-layer-net.json': {'W': rounded(one_layer.weights[0]), 'b': rounded(one_layer.biases[0])},
         'final-net.json': {'W1': rounded(final.weights[0]), 'b1': rounded(final.biases[0]),
                            'W2': rounded(final.weights[1]), 'b2': rounded(final.biases[1])},

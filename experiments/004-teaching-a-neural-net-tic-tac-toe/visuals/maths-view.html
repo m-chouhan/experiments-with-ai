@@ -21,7 +21,7 @@ h1{font-family:var(--hand);font-size:2.5rem;line-height:1.05;margin:0}
 .tag{font:500 .72rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 
 /* top: board -> unrolled x ... scores back on the board */
-.top{display:flex;flex-wrap:wrap;gap:28px;align-items:center;justify-content:space-between}
+.top{display:flex;gap:28px;align-items:center;justify-content:space-between;overflow-x:auto}
 .boardbox{display:grid;gap:6px;justify-items:center}
 .board{display:grid;grid-template-columns:repeat(3,54px);gap:5px}
 .board button,.board div{width:54px;height:54px;border-radius:12px;border:1px solid var(--line);background:var(--cell);color:var(--ink);
@@ -37,7 +37,6 @@ h1{font-family:var(--hand);font-size:2.5rem;line-height:1.05;margin:0}
 /* the equation row, laid out with real arrays */
 .eqrow{display:flex;align-items:center;gap:10px;overflow-x:auto;padding:8px 2px 4px}
 .sym{font:400 30px "KaTeX_Main",serif;color:var(--muted);flex:none}
-.sym.big{font-size:64px;font-weight:300;line-height:1}
 .arr{flex:none;display:grid;justify-items:center;gap:6px}
 .mat{display:grid;gap:3px;padding:6px 8px;position:relative}
 .mat::before,.mat::after{content:"";position:absolute;top:0;bottom:0;width:7px;border:2px solid var(--muted)}
@@ -47,7 +46,6 @@ h1{font-family:var(--hand);font-size:2.5rem;line-height:1.05;margin:0}
   font:500 12px var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);transition:background .25s,outline-color .25s,opacity .25s;outline:2px solid transparent;outline-offset:-1px}
 .mat.w span{width:40px;cursor:pointer}
 #xTop span{width:34px}
-.top{flex-wrap:nowrap;overflow-x:auto}
 .mat span.zero{color:var(--muted)}
 .mat span.row{outline-color:color-mix(in srgb,var(--sel) 55%,transparent)}
 .mat span.now{outline-color:var(--sel);box-shadow:0 0 14px -2px var(--sel)}
@@ -168,8 +166,9 @@ function update() {
 
   for (const s of [xTop, xCol]) s.text(i => f1(x[i])).classed('zero', i => !x[i]).style('background', i => tint(x[i], 1.4))
     .classed('now', i => stepping && i === now).classed('dim', i => stepping && i !== now && now < 9);
-  wCells.text(k => f1(W[Math.floor(k / 9)][k % 9])).style('background', k => tint(W[Math.floor(k / 9)][k % 9], 4))
-    .classed('zero', k => Math.abs(W[Math.floor(k / 9)][k % 9]) < 0.05)
+  const flatW = W.flat();
+  wCells.text(k => f1(flatW[k])).style('background', k => tint(flatW[k], 4))
+    .classed('zero', k => Math.abs(flatW[k]) < 0.05)
     .classed('row', k => Math.floor(k / 9) === sel)
     .classed('now', k => stepping && Math.floor(k / 9) === sel && k % 9 === now)
     .classed('dim', k => Math.floor(k / 9) !== sel);

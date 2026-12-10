@@ -9,7 +9,7 @@
 
 import puppeteer from 'puppeteer-core';
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync, mkdirSync, rmSync, statSync, copyFileSync} from 'node:fs';
+import {mkdtempSync, mkdirSync, rmSync, statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, resolve, basename, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -23,7 +23,7 @@ const script = await import(pathToFileURL(scriptPath));
 const opt = {fps: 30, gifFps: 20, gifWidth: 900, width: 1100, height: 900, scale: 2, selector: 'body', ...script.options};
 opt.fps = +flag('fps', opt.fps); opt.gifWidth = +flag('gif-width', opt.gifWidth);
 const pageFile = resolve(dirname(scriptPath), opt.page);
-const name = opt.name ?? basename(scriptPath, '.record.mjs');
+const name = basename(scriptPath, '.record.mjs');
 const outDir = resolve(flag('out', join(dirname(pageFile), 'media')));
 mkdirSync(outDir, {recursive: true});
 const frameDir = mkdtempSync(join(tmpdir(), `rec-${name}-`));
@@ -88,7 +88,7 @@ page.on('pageerror', e => console.log('[page error]', e.message));
 await page.setViewport({width: opt.width, height: opt.height, deviceScaleFactor: opt.scale});
 await page.emulateMediaFeatures([{name: 'prefers-reduced-motion', value: 'no-preference'}, {name: 'prefers-color-scheme', value: opt.theme ?? 'dark'}]);
 await page.evaluateOnNewDocument(virtualClock);
-await page.goto(pathToFileURL(pageFile).href + (opt.query ?? ''), {waitUntil: 'networkidle0'});
+await page.goto(pathToFileURL(pageFile).href, {waitUntil: 'networkidle0'});
 await page.evaluate(() => document.fonts.ready);
 await page.evaluate(addCursor);
 
@@ -96,14 +96,14 @@ const stage = await page.$(opt.selector);
 if (!stage) throw new Error(`selector not found: ${opt.selector}`);
 await stage.scrollIntoView();
 const pad = opt.pad ?? 0;
-const clipOf = async () => { const b = await stage.boundingBox(); return {x: b.x - pad, y: b.y - pad, width: b.width + 2 * pad, height: b.height + 2 * pad}; };
-let clip = await clipOf();
+const box = await stage.boundingBox();
+const clip = {x: box.x - pad, y: box.y - pad, width: box.width + 2 * pad, height: box.height + 2 * pad};
 
 const dtMs = 1000 / opt.fps;
 let frame = 0, cursor = {x: clip.x + clip.width / 2, y: clip.y + clip.height + 40};
 const shoot = async () => {
   await page.evaluate(ms => window.__vclock.advance(ms), dtMs);
-  await page.screenshot({path: join(frameDir, `f${String(frame++).padStart(5, '0')}.png`), clip, captureBeyondViewport: false});
+  await page.screenshot({path: join(frameDir, `f${String(frame++).padStart(5, '0')}.png`), clip, captureBeyondViewport: false, optimizeForSpeed: true});
 };
 const frames = sec => Math.max(1, Math.round(sec * opt.fps));
 const ease = k => k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
@@ -132,7 +132,6 @@ const glide = async (to, sec, {drag = false} = {}) => {
 const blur = () => page.evaluate(() => document.activeElement?.blur?.());   // no focus rings in the video
 
 const r = {
-  page,
   /** keep recording for `sec` seconds */
   wait: async sec => { for (let k = frames(sec); k > 0; k--) await shoot(); },
   /** move the cursor onto element `index` of `sel` and click it */
@@ -164,8 +163,6 @@ const r = {
   },
   /** run code in the page (its top-level `let`/`const` names are visible by name) */
   eval: (fn, ...a) => page.evaluate(fn, ...a),
-  /** keep the frame size fixed but re-measure where the stage is (after layout changes) */
-  remeasure: async () => { clip = await clipOf(); },
 };
 
 const t0 = Date.now();
@@ -179,7 +176,8 @@ const input = ['-framerate', String(opt.fps), '-i', join(frameDir, 'f%05d.png')]
 const gif = join(outDir, `${name}.gif`), mp4 = join(outDir, `${name}.mp4`), png = join(outDir, `${name}.png`);
 ff(...input, '-vf', `fps=${opt.gifFps},scale=${opt.gifWidth}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=256:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle`, gif);
 ff(...input, '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-movflags', '+faststart', mp4);
-copyFileSync(join(frameDir, `f${String(Math.min(frame - 1, Math.round((opt.poster ?? 0.5) * (frame - 1)))).padStart(5, '0')}.png`), png);
+const posterFrame = Math.min(frame - 1, Math.round((opt.poster ?? 0.5) * (frame - 1)));
+ff('-i', join(frameDir, `f${String(posterFrame).padStart(5, '0')}.png`), '-update', '1', png);   // frames are barely compressed: re-encode
 rmSync(frameDir, {recursive: true, force: true});
 const mb = f => (statSync(f).size / 1e6).toFixed(1) + ' MB';
 console.log(`gif  ${gif}  ${mb(gif)}\nmp4  ${mp4}  ${mb(mp4)}\npng  ${png}  ${mb(png)}`);
