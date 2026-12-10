@@ -460,8 +460,10 @@ Both start in the same place. One flatlines at epoch 1. The other keeps climbing
 
 - **How you show the board matters.** Mine / theirs / empty lets one lesson cover both X and O.
 - **A baseline gives a score meaning.** 68% sounds fine until you see that picking at random gets 58%.
-- **One layer only identifies simple pattern :** Same XOR problem from the last post. 
-- **Stacking Layer enables the net to learn complex patterns.** Nobody tells it what to look for, still we went from 68% → 90%.
+- **Check the training score too.** If the net can't get the boards it has *already seen* right, more training won't save it. It needs a different shape.
+- **One layer can add up clues, but it can't say "together".** It's the same wall as Part 02, where one straight cut couldn't split odd from even.
+- **A hidden layer makes its own clues.** We only told it the right move, never what to look for in between. 68% → 90%. :yay:
+- **Backpropagation passes the blame backwards.** That's how the middle neurons learn when nobody knows their right answer. It took the world seventeen years. :P
 
 ---
 
