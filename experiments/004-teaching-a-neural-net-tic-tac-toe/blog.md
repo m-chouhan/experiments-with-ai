@@ -1,4 +1,4 @@
-# Let's Build GPT From Scratch (Part 03): I Made a Neural Net Play Tic-Tac-Toe. Here's What I Learned.
+# Let's Build GPT From Scratch (Part 03): Teaching a Neural Net Tic-Tac-Toe
 
 ---
 
