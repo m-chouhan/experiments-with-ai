@@ -62,6 +62,7 @@ The exact number depends on the random starting weights: expect about 89–91%.
 
 ```
 train.py      the loop above, the knobs, and saving weights.npz: HIDDEN, LEARNING_RATE, BATCH_SIZE, EPOCHS
+train_single_layer.py  nine neurons, no hidden layer (27 -> 9): about 68%, stuck from epoch 1
 play.py       you against the trained network, in the terminal
 weights.npz   the trained 675 weights and biases (seed 0, 90.6% on the test set)
 network.py    Nielsen's network.py, with numpy: feedforward, evaluate, nudge, backprop (the black box), save and load

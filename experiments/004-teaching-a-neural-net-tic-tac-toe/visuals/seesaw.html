@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why one neuron can't say "together"</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>
+:root{
+  --bg:#0b0f15; --panel:#11161f; --ink:#e6eaf0; --muted:#8f9bab; --line:#232c39; --cell:#182030;
+  --plus:#5ee0b0; --minus:#ff7a59; --glow:#ffd36e;
+  --hand:"Caveat","Comic Sans MS",cursive; --body:"Inter",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+  color-scheme:dark;
+}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);line-height:1.5}
+.wrap{max-width:1080px;margin:0 auto;padding:24px 16px 40px;display:grid;gap:16px}
+h1{font-family:var(--hand);font-size:2.5rem;line-height:1.05;margin:0}
+.lede{margin:0;color:var(--muted);max-width:76ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.tag{font:500 .72rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+/* four boards */
+.boards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:10px}
+.bcol{display:grid;justify-items:center;gap:8px;padding:10px 6px;border-radius:14px;border:1px solid transparent;transition:border-color .3s,background .3s}
+.bcol.ok{border-color:color-mix(in srgb,var(--plus) 40%,transparent);background:color-mix(in srgb,var(--plus) 5%,transparent)}
+.want{font:700 1.45rem var(--hand);line-height:1}
+.want.block{color:var(--glow)} .want.calm{color:var(--muted)}
+.board{display:grid;grid-template-columns:repeat(3,40px);gap:4px}
+.board div{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--cell);
+  display:flex;align-items:center;justify-content:center;font:600 18px var(--body);position:relative}
+.board .o{color:var(--muted)}
+.board .tm{border:2px dashed var(--glow);transition:background .25s,box-shadow .25s}
+.board .tm::after{content:"?";font:600 13px var(--mono);color:var(--glow);opacity:.8}
+.sum{font:500 12px var(--mono);color:var(--muted);text-align:center;min-height:2.6em}
+.sum b{color:var(--ink);font-weight:500}
+.meter{position:relative;width:46px;height:120px}
+.meter .zero{position:absolute;left:-6px;right:-6px;top:50%;border-top:1px dashed var(--muted);opacity:.6}
+.meter .bar{position:absolute;left:8px;right:8px;border-radius:5px;transition:top .25s,height .25s,background .25s}
+.zval{font:500 15px var(--mono);font-variant-numeric:tabular-nums}
+.verdict{font:500 12px var(--mono);min-height:1.4em}
+.verdict.good{color:var(--plus)} .verdict.bad{color:var(--minus)}
+
+/* seesaw */
+.see{display:grid;grid-template-columns:1fr;justify-items:center}
+#seesaw{width:100%;max-width:760px;height:auto;overflow:visible}
+#seesaw text{font-family:var(--mono);fill:var(--ink)}
+#seesaw .hand{font-family:var(--hand);font-size:24px;font-weight:700}
+.katexline{overflow-x:auto;text-align:center;min-height:2.2em} .katexline .katex{font-size:1.15em}
+
+/* sliders */
+.sliders{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:10px}
+.sl{display:grid;gap:4px}
+.sl label{font:500 .8rem var(--body);color:var(--muted)} .sl label b{color:var(--ink);font-weight:600}
+.sl output{font:500 14px var(--mono);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--glow)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+button.b{font:500 .9rem var(--body);color:var(--ink);background:var(--cell);border:1px solid var(--line);border-radius:999px;padding:7px 15px;cursor:pointer}
+button.b:hover{border-color:var(--muted)} button.b.primary{background:var(--glow);color:#1a1405;border-color:var(--glow)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--glow);outline-offset:2px}
+.score{font:500 .9rem var(--mono);color:var(--muted);margin-left:auto}
+.score b{color:var(--ink)}
+.note{font-size:.85rem;color:var(--muted);margin:8px 0 0}
+@media (max-width:760px){.boards{grid-template-columns:repeat(2,1fr)}.sliders{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Why one neuron can't say "together"</h1>
+  <p class="lede">Meet the top-middle neuron. It should fire on boards 1 and 2, where X has two in a line through top-middle,
+    and stay quiet on boards 3 and 4. Its score is just a sum: a bias, plus a fixed push for every X it sees.
+    Drag the sliders and try to get all four right.</p>
+
+  <div class="card">
+    <div class="tag">four boards, O to move · the dashed cell is top-middle</div>
+    <div class="boards" id="boards"></div>
+  </div>
+
+  <div class="card see">
+    <div class="tag">add the scores up in pairs</div>
+    <svg id="seesaw" viewBox="0 0 760 230" role="img" aria-label="A seesaw with boards 1 and 2 on the left and boards 3 and 4 on the right. It always stays level."></svg>
+    <div class="katexline" id="eq"></div>
+  </div>
+
+  <div class="card">
+    <div class="tag">the neuron's weights · how much an X on that cell pushes top-middle</div>
+    <div class="sliders" id="sliders"></div>
+    <div class="ctl">
+      <button class="b primary" id="try">Let it try</button>
+      <button class="b" id="trained">Our trained net's weights</button>
+      <button class="b" id="zero">Reset</button>
+      <span class="score" id="score"></span>
+    </div>
+    <p class="note">Boards 1 + 2 have an X on the centre, bottom-middle, top-left and top-right, once each. So do boards 3 + 4.
+      Same four pushes, same bias twice, so the two pans always weigh the same. (The O sits on the same cell on all four, so it cancels out.)</p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script>
+// Cells: 0 1 2 / 3 4 5 / 6 7 8. Top-middle is 1. The O is on 6 on every board.
+const O_CELL = 6;
+const BOARDS = [
+  {xs: [4, 7], want: 'block', why: 'middle column'},
+  {xs: [0, 2], want: 'block', why: 'top row'},
+  {xs: [0, 4], want: 'calm',  why: 'threat is bottom-right'},
+  {xs: [2, 7], want: 'calm',  why: 'no line'},
+];
+const PARAMS = [
+  {key: 4, name: 'centre', tex: 'w_{C}'},
+  {key: 7, name: 'bottom-middle', tex: 'w_{BM}'},
+  {key: 0, name: 'top-left', tex: 'w_{TL}'},
+  {key: 2, name: 'top-right', tex: 'w_{TR}'},
+  {key: 'b', name: 'bias', tex: 'b'},
+];
+// From train_single_layer.py (seed 0, 50 epochs): for each cell, w(theirs) − w(empty) on the
+// top-middle neuron; "bias" folds in the real bias plus every switch that's the same on all four boards.
+const TRAINED = {4: 0.948, 7: 0.896, 0: 0.842, 2: 0.498, b: -4.614};
+const LIMIT = {w: 4, b: 8};
+const NAMES = {4: 'C', 7: 'BM', 0: 'TL', 2: 'TR'};
+
+let w = {4: 0, 7: 0, 0: 0, 2: 0, b: 0};
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sigma = z => 1 / (1 + Math.exp(-z));
+const fmt = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2);
+const score = board => w.b + board.xs.reduce((s, c) => s + w[c], 0);
+const goalMet = (board, z) => board.want === 'block' ? z > 0 : z < 0;
+
+// ---- build the four boards ----
+const boardsEl = document.getElementById('boards');
+BOARDS.forEach((board, i) => {
+  const col = document.createElement('div');
+  col.className = 'bcol';
+  col.innerHTML = `<div class="want ${board.want}">${i + 1}. ${board.want === 'block' ? 'block!' : 'harmless'}</div>
+    <div class="board">${Array.from({length: 9}, (_, c) =>
+      `<div class="${c === 1 ? 'tm' : c === O_CELL ? 'o' : ''}">${board.xs.includes(c) ? 'X' : c === O_CELL ? 'O' : ''}</div>`).join('')}</div>
+    <div class="sum"></div>
+    <div class="meter"><div class="zero"></div><div class="bar"></div></div>
+    <div class="zval"></div><div class="verdict"></div>`;
+  boardsEl.appendChild(col);
+  board.el = col;
+});
+
+// ---- sliders ----
+const slidersEl = document.getElementById('sliders');
+PARAMS.forEach(p => {
+  const lim = p.key === 'b' ? LIMIT.b : LIMIT.w;
+  const div = document.createElement('div');
+  div.className = 'sl';
+  div.innerHTML = `<label>${p.key === 'b' ? '<b>bias</b> (everything else)' : `X on <b>${p.name}</b>`}</label>
+    <input type="range" min="${-lim}" max="${lim}" step="0.01" value="0" aria-label="${p.name}">
+    <output></output>`;
+  const input = div.querySelector('input');
+  input.addEventListener('input', () => { stopTrying(); w[p.key] = +input.value; update(); });
+  p.input = input; p.out = div.querySelector('output');
+  slidersEl.appendChild(div);
+});
+
+// ---- seesaw ----
+const svg = d3.select('#seesaw');
+const PIVOT = {x: 380, y: 200};
+svg.append('path').attr('d', `M${PIVOT.x - 34},${PIVOT.y + 22} L${PIVOT.x},${PIVOT.y - 30} L${PIVOT.x + 34},${PIVOT.y + 22} Z`)
+  .attr('fill', '#182030').attr('stroke', '#8f9bab').attr('stroke-width', 1.5);
+const rig = svg.append('g');           // beam + pans; moves up/down with the pair sum, never tilts
+rig.append('rect').attr('x', 70).attr('y', -4).attr('width', 620).attr('height', 8).attr('rx', 4).attr('fill', '#8f9bab');
+const pan = (cx, label) => {
+  const g = rig.append('g').attr('transform', `translate(${cx},0)`);
+  g.append('line').attr('x1', 0).attr('x2', 0).attr('y1', 0).attr('y2', -22).attr('stroke', '#8f9bab');
+  g.append('rect').attr('x', -110).attr('y', -96).attr('width', 220).attr('height', 74).attr('rx', 14)
+    .attr('fill', '#182030').attr('stroke', '#232c39');
+  g.append('text').attr('class', 'hand').attr('text-anchor', 'middle').attr('y', -66).text(label);
+  return g.append('text').attr('text-anchor', 'middle').attr('y', -36).attr('font-size', 20);
+};
+const leftVal = pan(170, 'board 1 + board 2');
+const rightVal = pan(590, 'board 3 + board 4');
+const level = svg.append('text').attr('class', 'hand').attr('x', PIVOT.x).attr('y', 24).attr('text-anchor', 'middle')
+  .attr('fill', '#ffd36e').text('always level');
+
+// ---- draw everything from w ----
+function update() {
+  let met = 0;
+  BOARDS.forEach(board => {
+    const z = score(board), ok = goalMet(board, z);
+    met += ok;
+    const el = board.el, p = sigma(z);
+    el.classList.toggle('ok', ok);
+    const glow = `rgba(255,211,110,${(p * 0.85).toFixed(3)})`;
+    const tm = el.querySelector('.tm');
+    tm.style.background = glow;
+    tm.style.boxShadow = p > 0.5 ? `0 0 ${Math.round(24 * p)}px -4px #ffd36e` : 'none';
+    el.querySelector('.sum').innerHTML =
+      `b + w<sub>${NAMES[board.xs[0]]}</sub> + w<sub>${NAMES[board.xs[1]]}</sub><br><b>${fmt(w.b)} ${fmt(w[board.xs[0]])} ${fmt(w[board.xs[1]])}</b>`;
+    const h = Math.min(58, Math.abs(z) * 12);    // 12 px per unit, clipped at the meter edge
+    const bar = el.querySelector('.bar');
+    bar.style.top = (z >= 0 ? 60 - h : 60) + 'px';
+    bar.style.height = h + 'px';
+    bar.style.background = Math.abs(z) < 1e-9 ? '#8f9bab' : z > 0 ? 'var(--plus)' : 'var(--minus)';
+    el.querySelector('.zval').textContent = 'z = ' + fmt(z);
+    const v = el.querySelector('.verdict');
+    v.textContent = (z > 0 ? 'fires' : 'quiet') + (ok ? ' ✓' : ' ✗');
+    v.className = 'verdict ' + (ok ? 'good' : 'bad');
+  });
+
+  const left = score(BOARDS[0]) + score(BOARDS[1]);
+  const right = score(BOARDS[2]) + score(BOARDS[3]);
+  leftVal.text(fmt(left)); rightVal.text(fmt(right));
+  const lift = Math.max(-40, Math.min(40, left * 4));     // both pans ride up/down together
+  rig.interrupt().transition().duration(reduced ? 0 : 250).attr('transform', `translate(0,${PIVOT.y - 30 - lift})`);
+
+  katex.render(String.raw`z_1 + z_2 = ${fmt(left)} \qquad z_3 + z_4 = ${fmt(right)} \qquad
+    \text{both} = 2b + w_{C} + w_{BM} + w_{TL} + w_{TR}`, document.getElementById('eq'), {throwOnError: false});
+
+  PARAMS.forEach(p => { p.input.value = w[p.key]; p.out.textContent = fmt(w[p.key]); });
+  best = Math.max(best, met);
+  document.getElementById('score').innerHTML = `right now <b>${met} of 4</b> · best so far <b>${best} of 4</b>`;
+}
+let best = 0;
+
+// ---- "Let it try": a little hill-climber. Keep a random change if it gets more boards right,
+// or the same number with a bigger safety margin. It never gets 4: the margin can't go above 0.
+let timer = null;
+function objective() {
+  const z = BOARDS.map(score);
+  const met = BOARDS.filter((b, i) => goalMet(b, z[i])).length;
+  const margin = Math.min(z[0], z[1], -z[2], -z[3]);
+  return met * 100 + margin;
+}
+function gauss() { return Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()); }
+function stepTry() {
+  const before = {...w}, old = objective();
+  const size = 0.6;
+  PARAMS.forEach(p => {
+    const lim = p.key === 'b' ? LIMIT.b : LIMIT.w;
+    w[p.key] = Math.max(-lim, Math.min(lim, w[p.key] + size * gauss()));
+  });
+  if (objective() < old) w = before;
+  update();
+}
+function startTrying() {
+  stopTrying();
+  const btn = document.getElementById('try');
+  btn.textContent = 'Stop';
+  let steps = 0;
+  timer = setInterval(() => { stepTry(); if (++steps >= 160) stopTrying(); }, reduced ? 20 : 70);
+}
+function stopTrying() {
+  if (timer) clearInterval(timer);
+  timer = null;
+  document.getElementById('try').textContent = 'Let it try';
+}
+document.getElementById('try').addEventListener('click', () => timer ? stopTrying() : startTrying());
+document.getElementById('trained').addEventListener('click', () => { stopTrying(); w = {...TRAINED}; update(); });
+document.getElementById('zero').addEventListener('click', () => { stopTrying(); w = {4: 0, 7: 0, 0: 0, 2: 0, b: 0}; best = 0; update(); });
+
+update();
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "name": "visuals-kit",
+  "private": true,
+  "type": "module",
+  "description": "Shared tooling for the blog's D3 + KaTeX visuals",
+  "scripts": { "record": "node record.mjs" },
+  "dependencies": { "puppeteer-core": "^24.0.0" }
+}
