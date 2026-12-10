@@ -117,7 +117,7 @@ Step 3 of our loop says *compare with the output that is known to be correct*. S
 For tic-tac-toe, we can simply work it out. We can have a perfect player that plays every possible game to the end and tells us which moves are the best. We ask it about every position where someone has to move.
 This is known as the **minimax** algorithm. [Watch this video for more details](https://www.youtube.com/watch?v=Xly7lpTQELI&t=55s).
 
-For now, what's important is that there's a *deterministic* algorithm which gives us the optimal play for every board state. We're lucky. Most problems in the real world don't have a "perfect player", and so people spend a lot of time labeling datasets by hand (read [AI Is a Lot of Work](https://www.theverge.com/features/23764584/ai-artificial-intelligence-data-notation-labor-scale-surge-remotasks-openai-chatbots).).
+For now, what's important is that there's a *deterministic* algorithm which gives us the optimal play for every board state. We're lucky. Most problems in the real world don't have a "perfect player", and so people spend a lot of time labeling datasets by hand (read [AI Is a Lot of Work](https://www.theverge.com/features/23764584/ai-artificial-intelligence-data-notation-labor-scale-surge-remotasks-openai-chatbots)).
 
 For each position, the right answer (the *target*) is 9 numbers: 1 on the best move and 0 everywhere else. If n moves are equally good, we split the reward, i.e. 1/n each. For our board, this is how it would look:
 
@@ -169,19 +169,20 @@ Or, in short: **y = σ(Wx + b)**. Here *x* is the 27 switches and *y* is the 9 c
 
 And what's σ doing there? It's the **squash**. It takes any total, however big or small, and bends it into a number between 0 and 1: −5 becomes 0.01, 0 becomes 0.5, +5 becomes 0.99. Big positive total means "play here!", big negative means "no way", and the middle lets a neuron say "maybe".
 
+<!-- interactive: readers drag a total along the squash curve, with the formula beside it -->
 $$
 \sigma(x) = \frac{1}{1 + e^{-x}}
 $$
-
-:add a image on the side of this eqution, to explain it better.
+![The squash: −5 becomes 0.01, 0 becomes 0.5, +5 becomes 0.99](visuals/media/squash.png)
 
 ### Pick a move
 
 Feed in a board, and out come 9 numbers. Skip the cells that are already taken, and play the brightest of the rest.
 
-> 🖼️ TODO: GIFs, or an actual playable game component.
+<!-- interactive: readers play a game against the nine neurons and see their 9 scores after every move -->
+![A game against the nine neurons: the brighter the cell, the higher its score](visuals/media/play-one-layer.png)
 
-### How do we Grade our net ?
+### How do we grade our net?
 
 Like last time, we intentionally hold back 20% of the positions and never train the net on them. Of the 4,520 valid game positions, we keep 3,616 to learn from and 904 to test on. That way we can grade it! A move counts as right if it's one of minimax's best moves.
 
@@ -210,9 +211,10 @@ See that `0.5 * np.sum((output - example.target) ** 2)` line? It measures how fa
 
 Back to the blog...
 
-Our line is the same squared error, with two small changes: it adds up the 9 cells instead of averaging them, and halves the result. Neither changes which weights give the lowest loss. The ½ is there because squaring brings down a 2 when we work out which way to nudge, and the two cancel.
+Our line is the same squared error, with two small changes: it adds up the 9 cells instead of averaging them, and halves the result.
+But first, what's a good score? And where should our baseline sit?
 
-But first, what's a good score? And where should our baseline sit? The simplest idea is to grade it against a player who rolls a die: pick any empty cell at random. (`random_player_accuracy` in `train.py`.)
+The simplest idea is to grade it against a player who rolls a die: pick any empty cell at random. (`random_player_accuracy` in `train.py`.)
 
 Turns out a player who just picks a random empty cell is right **58.3%** of the time. That was a bit higher than I anticipated. Why? Because lots of positions have more than one best move (almost half of them, I checked), so a random pick lands on one of them more often than you'd think. Anyway, this becomes the number we need to beat.
 
@@ -227,8 +229,10 @@ epoch 10  68.2%   66.8%
 epoch 25  71.0%   68.4%
 epoch 50  68.0%   65.2%
 
-// epoch = one full pass over the training set: the net sees each of the 3,616 positions once.
-// We do 50 passes, because each nudge is tiny and one look isn't enough to learn from.
+// epoch = one full pass over the training set:
+//         the net sees each of the 3,616 positions once.
+// We do 50 passes, because each nudge is tiny
+// and one look isn't enough to learn from.
 ```
 
 About **68%**. Random gets 58%. :/
@@ -303,12 +307,12 @@ $$
 \end{array}
 $$
 
-Can we pick numbers that make all four come true? Try it yourself: drag the weights and try to get all four boards right (`visuals/seesaw.html`).
+Can we pick numbers that make all four come true? Try it yourself: turn the knobs and try to get all four boards right.
 
-<!-- interactive: readers drag the weights and the bias and try to get all four boards right -->
-![The seesaw: turning up "X on centre" makes board 1 fire, but board 3 fires too](visuals/media/seesaw.gif)
+<!-- interactive: readers turn four knobs, one per weight, and try to get all four boards right -->
+![Four knobs, four boards: three are right, and the fourth always ends up wrong](visuals/media/knob-deck.png)
 
-You'll get stuck at 3 out of 4. Hit "Let it try" and a little search does the same thing: it ends up with every board sitting on the fence, near 0. That's the weak compromise from before.
+You'll get stuck at 3 out of 4. Training can't do it either: the best it finds is every board sitting on the fence, near 0. That's the weak compromise from before.
 
 And no, it's not that we're bad at picking numbers. Let's say your friend says: "Alice + Bob together weigh more than 100 kg, and Carol + Dan together weigh more than 100 kg." Then they say: "Alice + Carol weigh less than 100 kg, and Bob + Dan weigh less than 100 kg." You don't need a scale to know they're lying: the same four people would total over 200 kg one way and under 200 kg the other. Adding up the pairs is how you catch the lie.
 
@@ -331,12 +335,17 @@ Here's the idea: put a layer of neurons in between. Say, 18 of them. Each one lo
   (board)          (hidden)         (the move)
 ```
 
-Now lets assume that we can make one of the middle neurons could learn to light up for "two X's in the middle column". Then top-middle neuron has to just listen to that one. Are we sure the middle layer learns ? well there are evidences that i do learns that way :todo: add some good research ref that mentions the same. That middle layers can figure out deeper patterns.  
+Now let's assume one of the middle neurons learns to light up for "two X's in the middle column". Then the top-middle neuron just has to listen to that one. But are we sure the middle layer learns something like that? We are fairly sure about it. Check [this paper](https://arxiv.org/abs/1311.2901) for more details on how layering helps a neural net understand deeper patterns in data.
 And We call it the **hidden** layer, because somebody didn't realise that we can name them 'middle' or intermideat layeras as well :P. 
 
-> 🖼️ TODO: the network diagram from the artifact.
+<!-- interactive: readers set a board and watch it flow through 27 switches, 18 hidden neurons and 9 cells, and click a hidden neuron to see its wires -->
+![The 27-18-9 network: 27 switches, 18 hidden neurons, 9 cells. Green wires push up, red wires push down](visuals/media/network.png)
 
-Fun fact: your brain does something similar. In 1959, [Hubel and Wiesel](https://www.nobelprize.org/prizes/medicine/1981/summary/) found that cells in the visual cortex come in layers: some fire for simple edges, and the ones after them combine edges into shapes. They later won the Nobel Prize for it (1981).
+> **Fun fact**
+>
+> Your brain does something similar. In 1959, [Hubel and Wiesel](https://www.nobelprize.org/prizes/medicine/1981/summary/) found that cells in the visual cortex come in layers: some fire for simple edges, and the ones after them combine edges into shapes. They later won the Nobel Prize for it (1981).
+
+Back to the blog...
 
 Everything else stays the same: the 27 switches, the target, picking the brightest cell, the grading. Only the wiring changes. It's 27 × 18 + 18 weights and biases into the hidden layer, and 18 × 9 + 9 out of it, this means we have built a **675** paramter model, conguratulatins :yay:.
 
@@ -374,19 +383,17 @@ So the answer sat in a PhD thesis for twelve years. :/ It took until **1986**, w
 
 Seventeen years. We'll do it in an afternoon, in about 40 lines of numpy. Not because we're smarter, but because they already did the hard part. :P
 
-*Want to go further down? Andrey Kurenkov's [A Brief History of Neural Nets and Deep Learning](https://www.skynettoday.com/overviews/neural-net-history) is where I fell in. The Werbos quote is from there.*
+*Want to go further down? Andrey Kurenkov's [A Brief History of Neural Nets and Deep Learning](https://www.skynettoday.com/overviews/neural-net-history) is good read.*
 
 ---
-
-## Did it work?
 
 First, the answer to our question has a name: **backpropagation**. The rough idea: start at the output, where we *do* know the miss, and pass the blame backwards. Each hidden neuron gets a share, depending on how much it pushed towards the wrong answer.
 
 Honestly, I'm not fully comfortable with the details yet. The good news is that we don't need them to build. In our code it's one line: `network.backprop` works out "which way, and how much" for every weight, and `network.nudge` is the same nudge as before. If you want to go deeper right now, [3Blue1Brown's videos](https://www.3blue1brown.com/topics/neural-networks) (chapters 3 and 4), and [Karpathy's micrograd video](https://www.youtube.com/watch?v=VMj-3S1tku0) are great. I'll come back to it in a later post.
 
-<!-- interactive: readers step through backprop on a tiny 2-2-1 network, one number at a time -->
+## Did it work?
 
-So, did it work? `uv run train.py`:
+`uv run train.py`:
 
 ```
           train    test
@@ -414,8 +421,6 @@ $$
 
 It blocks. 💪
 
-> 📝 TODO: maybe open up one hidden neuron and show what it learned to look for. A "two in a row" detector would be the dream. Check that one is actually that clean before promising it.
-
 It's not perfect, though. It still gets about 1 in 10 positions wrong.
 
 ---
@@ -430,9 +435,8 @@ uv run play.py
 
 The weights are already saved in the repo, so there's no training needed. Pick X or O, and the network shows its 9 numbers after every move, so you can watch it think.
 
-> 🖼️ TODO: a screenshot or GIF of a game.
-
-> 📝 TODO: play a few games. Where does it still lose? Write that here.
+<!-- interactive: readers play the final 27-18-9 net, with its 9 scores after every move -->
+![A full game against the final net](visuals/media/final-game.png)
 
 If you beat it, tell me how. :P
 
@@ -440,7 +444,7 @@ If you beat it, tell me how. :P
 
 ## The scoreboard
 
-| Player | Numbers to learn | Right on unseen positions |
+| Player | Parameters | Right on unseen positions |
 | --- | --- | --- |
 | Random empty cell | 0 | 58.3% |
 | Nine neurons, one layer | 252 | 65–68%, stuck from epoch 1 |
