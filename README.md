@@ -8,6 +8,7 @@ The code is not dead.
 
 | # | Experiment | Question | Write-up |
 |---|---|---|---|
+| 000 | [the-dumbest-model-that-writes](experiments/000-the-dumbest-model-that-writes/) | Can a model write by only counting which character follows which? | [blog](experiments/000-the-dumbest-model-that-writes/blog.md) |
 | 001 | [lld-is-not-dead](experiments/001-lld-is-not-dead/) | Does code design change what an AI agent spends to make a change? | [blog](experiments/001-lld-is-not-dead/blog.md) |
 | 002 | [teaching-an-llm-tic-tac-toe](experiments/002-teaching-an-llm-tic-tac-toe/) | Can an LLM actually play tic-tac-toe — and how do you measure it? | [blog](experiments/002-teaching-an-llm-tic-tac-toe/blog.md) |
 | 003 | [how-does-a-model-learn](experiments/003-how-does-a-model-learn/) | What does "learning" mean for software? One neuron learns odd and even by fixing its mistakes. | [blog](experiments/003-how-does-a-model-learn/blog.md) |
