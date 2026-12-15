@@ -203,7 +203,7 @@ def evaluate(self, examples):
 
 See that `0.5 * np.sum((output - example.target) ** 2)` line? It measures how far off the 9 numbers are from the target. The math behind it goes back centuries. In simple terms, this is known as the **loss function**.
 
-> X **Reverie** (quoting from [Loss Functions and Their Origins](https://medium.com/data-science-collective/loss-functions-and-their-origins-5d4258bce317))
+> **Reverie** (quoting from [Loss Functions and Their Origins](https://medium.com/data-science-collective/loss-functions-and-their-origins-5d4258bce317))
 >
 > In 1801, astronomer Giuseppe Piazzi discovered a planet-like object, which we know today as Ceres. This celestial body was observed for 40 days, with astronomers recording its position as frequently and accurately as possible. On the 41st day, Ceres disappeared behind the Sun, making it impossible to track its position. How would the astronomers find Ceres again? That question would soon be answered by the 24-year-old Carl Friedrich Gauss.
 >
@@ -451,6 +451,7 @@ If you beat it, tell me how. :P
 | 18 hidden + 9 neurons | 675 | **90.6%** (89–91% from other random starts) |
 
 <!-- interactive: readers hover both training runs epoch by epoch, against the random baseline -->
+![Accuracy on unseen positions, every epoch: nine neurons stay under 71%, the net with a hidden layer climbs to about 90%, random is 58.3%](visuals/media/training-curves.png)
 
 Both start in the same place. One flatlines at epoch 1. The other keeps climbing for about 25 epochs, then levels off around 90%.
 
